@@ -17,6 +17,8 @@ import {
 import { Card } from '@/components/ui/card'
 import { EmptyState } from '@/components/empty-state'
 import { SENTIMENT_STYLE } from '@/lib/sentiment'
+import type { SummaryLanguage } from '@/lib/summary-language'
+import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 
 export interface Feedback {
   id: string
@@ -34,9 +36,11 @@ export interface Feedback {
   sentiment: 'positive' | 'neutral' | 'negative' | null
   summary: string | null
   themes: Array<string>
-  // Set only when the customer spoke a language other than English.
+  // Set only when the customer spoke a language other than the owner's.
   language: string | null
   translation: string | null
+  /** What the translation and summary are written in. */
+  translationLanguage: SummaryLanguage
   status: string
   // Presigned, valid for an hour; the list refetches before it expires.
   audioUrl: string | null
@@ -88,15 +92,15 @@ const SENTIMENT_FILTERS = [
 ] as const
 
 /**
- * The customer's words, and the English under them when they spoke another
- * language. Two lines each, with "Show more" only when something is cut off.
+ * The customer's words, and the owner's language under them when they spoke
+ * another. Two lines each, with "Show more" only when something is cut off.
  */
 const NoteText = ({
   original,
-  english,
+  translated,
 }: {
   original: string
-  english: string | null
+  translated: { text: string; language: SummaryLanguage } | null
 }) => {
   const [expanded, setExpanded] = useState(false)
   const [clipped, setClipped] = useState(false)
@@ -117,7 +121,7 @@ const NoteText = ({
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [expanded, original, english])
+  }, [expanded, original, translated?.text])
 
   const clamp = expanded ? '' : 'line-clamp-2'
   return (
@@ -128,14 +132,16 @@ const NoteText = ({
       <p data-clamp className={`font-medium ${clamp}`}>
         {original}
       </p>
-      {english && (
-        // The customer's own words with the English right under them: the
+      {translated && (
+        // The customer's own words with the translation right under them: the
         // "any language" promise, at a glance.
         <p className="mt-1.5 flex gap-2 text-muted-foreground">
           <Languages aria-hidden="true" className="mt-1 size-4 shrink-0" />
           <span data-clamp className={clamp}>
-            <span className="sr-only">In English: </span>
-            {english}
+            <span className="sr-only">
+              In {SUMMARY_LANGUAGES[translated.language]}:{' '}
+            </span>
+            {translated.text}
           </span>
         </p>
       )}
@@ -460,11 +466,14 @@ export function FeedbackList({
                     !sameText(item.transcript, item.summary)) && (
                     <NoteText
                       original={item.transcript}
-                      english={
-                        // The summary above may already say it in English.
+                      translated={
+                        // The summary above may already say the same thing.
                         item.translation &&
                         !sameText(item.translation, item.summary)
-                          ? item.translation
+                          ? {
+                              text: item.translation,
+                              language: item.translationLanguage,
+                            }
                           : null
                       }
                     />

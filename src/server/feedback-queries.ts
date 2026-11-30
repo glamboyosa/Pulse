@@ -65,6 +65,7 @@ export const listFeedback = async (
       themes: f.themes,
       language: f.translation ? f.language : null,
       translation: f.translation,
+      translationLanguage: f.translationLanguage,
       status: f.status,
       audioUrl: f.audioKey ? await getAudioUrl(f.audioKey) : null,
       createdAt: f.createdAt.toISOString(),

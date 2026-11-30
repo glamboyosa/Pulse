@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 interface FeedbackTranscriptProps {
   feedbackId: string
   initialTranscript: string | null
-  /** Set when the recording is not in English, e.g. "French". */
+  /** Set when the recording is not in the owner's language, e.g. "French". */
   language: string | null
 }
 

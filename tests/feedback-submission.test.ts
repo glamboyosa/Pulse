@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBusiness, pulsesOf, resetDatabase } from './support/db'
 import { db } from '@/db/index'
-import { feedback } from '@/db/schema'
+import { feedback, users } from '@/db/schema'
 import {
   MAX_ANALYSIS_RETRIES,
   MAX_AUDIO_BYTES,
@@ -54,7 +54,7 @@ beforeEach(async () => {
     sentiment: 'positive',
     customerName: 'Sam',
     language: 'English',
-    englishTranslation: null,
+    translation: null,
     summary: 'Sam loved the coffee.',
     themes: ['food quality'],
   })
@@ -219,12 +219,13 @@ describe('processing', () => {
       sentiment: 'negative',
       customerName: null,
       language: 'French',
-      englishTranslation: 'The service was too slow.',
+      translation: 'The service was too slow.',
       summary: 'Service was too slow.',
       themes: ['wait time'],
     })
     await processFeedback(feedbackId, business, { audio })
 
+    expect(ai.analyse).toHaveBeenCalledWith('Le service était trop lent.', 'en')
     const [row] = await db
       .select()
       .from(feedback)
@@ -233,6 +234,7 @@ describe('processing', () => {
       transcript: 'Le service était trop lent.',
       language: 'French',
       translation: 'The service was too slow.',
+      translationLanguage: 'en',
     })
     expect(emails.received).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -241,6 +243,66 @@ describe('processing', () => {
         language: 'French',
       }),
     )
+  })
+
+  it("translates into a German owner's language, whatever the customer spoke", async () => {
+    const { owner, feedbackId, business } = await submitted()
+    await db
+      .update(users)
+      .set({ summaryLanguage: 'de' })
+      .where(eq(users.id, owner.id))
+    ai.transcribe.mockResolvedValueOnce('The service was too slow.')
+    ai.analyse.mockResolvedValueOnce({
+      sentiment: 'negative',
+      customerName: null,
+      language: 'English',
+      translation: 'Der Service war zu langsam.',
+      summary: 'Der Service war zu langsam.',
+      themes: ['Wartezeit'],
+    })
+    await processFeedback(feedbackId, business, { audio })
+
+    expect(ai.analyse).toHaveBeenCalledWith('The service was too slow.', 'de')
+    const [row] = await db
+      .select()
+      .from(feedback)
+      .where(eq(feedback.id, feedbackId))
+    expect(row).toMatchObject({
+      language: 'English',
+      translation: 'Der Service war zu langsam.',
+      translationLanguage: 'de',
+      themes: ['wartezeit'],
+    })
+    expect(emails.received).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transcript: 'Der Service war zu langsam.',
+        summary: 'Der Service war zu langsam.',
+        language: 'English',
+      }),
+    )
+  })
+
+  it("keeps a German speaker's own words for a German owner", async () => {
+    const { owner, feedbackId } = await submitted()
+    await db
+      .update(users)
+      .set({ summaryLanguage: 'de' })
+      .where(eq(users.id, owner.id))
+    ai.transcribe.mockResolvedValueOnce('Der Kaffee war super.')
+    ai.analyse.mockResolvedValueOnce({
+      sentiment: 'positive',
+      customerName: null,
+      language: 'German',
+      translation: 'Der Kaffee war wirklich super.',
+      summary: 'Der Kaffee war super.',
+      themes: ['essensqualität'],
+    })
+    const saved = await analyseFeedback(feedbackId, { audio })
+    expect(saved).toMatchObject({
+      transcript: 'Der Kaffee war super.',
+      translation: null,
+      translationLanguage: 'de',
+    })
   })
 
   it('keeps the transcript when analysis fails', async () => {
@@ -267,7 +329,7 @@ describe('processing', () => {
       sentiment: 'negative',
       customerName: null,
       language: 'Nigerian Pidgin',
-      englishTranslation: 'Please, your food is tasty but the place is hot.',
+      translation: 'Please, your food is tasty but the place is hot.',
       summary: 'Food is good but the room is too hot.',
       themes: ['atmosphere'],
     })
@@ -284,7 +346,7 @@ describe('processing', () => {
       sentiment: 'positive',
       customerName: 'Sam',
       language: 'English (US)',
-      englishTranslation: 'I am Sam; the coffee was great.',
+      translation: 'I am Sam; the coffee was great.',
       summary: 'Sam loved the coffee.',
       themes: [
         'Service',
@@ -431,7 +493,7 @@ describe('typed feedback', () => {
 
     await processFeedback(feedbackId, business, { typed: true })
     expect(ai.transcribe).not.toHaveBeenCalled()
-    expect(ai.analyse).toHaveBeenCalledWith('The room was too cold.')
+    expect(ai.analyse).toHaveBeenCalledWith('The room was too cold.', 'en')
     const [row] = await db
       .select()
       .from(feedback)

@@ -2,9 +2,10 @@ import { eq, sql } from 'drizzle-orm'
 
 import type { WidgetContext } from '@/server/widget'
 import { db } from '@/db/index'
-import { feedback } from '@/db/schema'
+import { feedback, users } from '@/db/schema'
 import { transcribeAudioWithElevenLabs } from '@/lib/ai/elevenlabs'
 import { analyseTranscript } from '@/lib/ai/text-analysis'
+import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { sendFeedbackReceivedEmail } from '@/lib/email/feedback-received'
 import { sendLowPulseEmail } from '@/lib/email/low-pulse'
 import { findSpot } from '@/server/spots'
@@ -227,12 +228,14 @@ export const analyseFeedback = async (
   source: FeedbackSource,
 ) => {
   const rows = await db
-    .select()
+    .select({ row: feedback, summaryLanguage: users.summaryLanguage })
     .from(feedback)
+    .innerJoin(users, eq(users.id, feedback.userId))
     .where(eq(feedback.id, feedbackId))
     .limit(1)
-  const row = rows.at(0)
-  if (!row) return null
+  const found = rows.at(0)
+  if (!found) return null
+  const { row, summaryLanguage } = found
 
   let transcript: string | null = null
   if ('typed' in source) {
@@ -250,21 +253,23 @@ export const analyseFeedback = async (
   }
 
   const analysis = transcript
-    ? await analyseTranscript(transcript).catch((error: unknown) => {
-        console.error('[feedback] analysis failed', { feedbackId, error })
-        return null
-      })
+    ? await analyseTranscript(transcript, summaryLanguage).catch(
+        (error: unknown) => {
+          console.error('[feedback] analysis failed', { feedbackId, error })
+          return null
+        },
+      )
     : null
 
-  // Keep the customer's own words when they spoke English, even if the model
-  // returned a cleaned-up "translation". The model decides, not speech-to-text,
-  // which hears English-based creoles such as Pidgin as English.
+  // Keep the customer's own words when they spoke the owner's language, even
+  // if the model returned a cleaned-up "translation". The model decides, not
+  // speech-to-text, which hears English-based creoles such as Pidgin as English.
   const translation = analysis?.language
     .trim()
     .toLowerCase()
-    .startsWith('english')
+    .startsWith(SUMMARY_LANGUAGES[summaryLanguage].toLowerCase())
     ? null
-    : (analysis?.englishTranslation ?? null)
+    : (analysis?.translation ?? null)
   const themes = [
     ...new Set(analysis?.themes.map((theme) => theme.trim().toLowerCase())),
   ]
@@ -279,6 +284,7 @@ export const analyseFeedback = async (
       customerName: row.customerName ?? analysis?.customerName ?? null,
       language: analysis?.language ?? null,
       translation,
+      translationLanguage: summaryLanguage,
       summary: analysis?.summary ?? null,
       themes,
       status: transcript ? 'ready' : 'failed',

@@ -48,7 +48,7 @@ const analysis = (sentiment: 'positive' | 'negative') => ({
   sentiment,
   customerName: null,
   language: 'English',
-  englishTranslation: null,
+  translation: null,
   summary: 'A note.',
   themes: [] as Array<string>,
 })

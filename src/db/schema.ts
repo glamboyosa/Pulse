@@ -11,6 +11,7 @@ import {
 } from 'drizzle-orm/pg-core'
 
 import type { DigestContent } from '@/server/digest'
+import type { SummaryLanguage } from '@/lib/summary-language'
 import type { WidgetContext } from '@/server/widget'
 
 export const users = pgTable('users', {
@@ -42,6 +43,12 @@ export const users = pgTable('users', {
   voucherMonthlyCap: integer('voucher_monthly_cap').default(50).notNull(),
   // The tagged link the owner first arrived from. See src/lib/signup-source.ts.
   signupSource: text('signup_source'),
+  // What translations, summaries, themes and digests are written in. Guessed
+  // from the signup country. See src/lib/summary-language.ts.
+  summaryLanguage: text('summary_language')
+    .$type<SummaryLanguage>()
+    .default('en')
+    .notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 })
@@ -88,7 +95,14 @@ export const feedback = pgTable('feedback', {
   transcript: text('transcript'),
   sentiment: text('sentiment'), // 'positive', 'neutral', 'negative'
   language: text('language'), // as spoken, in English: 'French', 'Nigerian Pidgin'
-  translation: text('translation'), // English translation; null when spoken in English
+  // Into the owner's summary language; null when spoken in it.
+  translation: text('translation'),
+  // The owner's summary language when this note was analysed, which the
+  // translation, summary and themes are written in.
+  translationLanguage: text('translation_language')
+    .$type<SummaryLanguage>()
+    .default('en')
+    .notNull(),
   summary: text('summary'),
   themes: text('themes').array().default([]).notNull(),
   duration: integer('duration'), // Duration in seconds

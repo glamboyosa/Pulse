@@ -36,8 +36,11 @@ const monday = new Date('2026-11-09T08:00:00Z')
 const hoursBefore = (hours: number) =>
   new Date(monday.getTime() - hours * 3_600_000)
 
-const withFeedback = async (count: number) => {
-  const owner = await createBusiness()
+const withFeedback = async (
+  count: number,
+  overrides: Parameters<typeof createBusiness>[0] = {},
+) => {
+  const owner = await createBusiness(overrides)
   await db.insert(feedback).values(
     Array.from({ length: count }, (_, i) => ({
       userId: owner.id,
@@ -96,6 +99,26 @@ describe('sendWeeklyDigests', () => {
       .where(eq(weeklyDigests.userId, owner.id))
     expect(row).toMatchObject({ weekStart: '2026-11-02', content: digest })
     expect(row.emailedAt).not.toBeNull()
+  })
+
+  it("asks for each owner's digest in that owner's language", async () => {
+    await withFeedback(2, { summaryLanguage: 'de' })
+    await sendWeeklyDigests(monday)
+    expect(ai.generate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Write the whole digest in German.'),
+      expect.any(Number),
+    )
+
+    ai.generate.mockClear()
+    await resetDatabase()
+    await withFeedback(2)
+    await sendWeeklyDigests(monday)
+    expect(ai.generate).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.stringContaining('Write the whole digest in English.'),
+      expect.any(Number),
+    )
   })
 
   it('never sends twice when two runs overlap', async () => {
