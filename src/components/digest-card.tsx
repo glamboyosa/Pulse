@@ -57,7 +57,10 @@ export function DigestCard({
               ? `Week of ${formatWeek(digest.weekStart)}`
               : 'Weekly digest'}
           </p>
-          <h2 className="text-2xl md:text-3xl font-black leading-tight max-w-2xl text-balance">
+          <h2
+            dir="auto"
+            className="text-2xl md:text-3xl font-black leading-tight max-w-2xl text-balance"
+          >
             {digest?.content.headline ??
               'Every Monday, the three things to fix, in your customers’ words.'}
           </h2>
@@ -88,6 +91,7 @@ export function DigestCard({
           {digest.content.fixes.map((fix, i) => (
             <div
               key={`${fix.title}-${fix.quote}`}
+              dir="auto"
               className="bg-card border-2 border-foreground p-4"
             >
               <p className="text-4xl font-black tabular-nums mb-2">{i + 1}</p>
@@ -98,7 +102,7 @@ export function DigestCard({
                 {fix.customers} customer{fix.customers === 1 ? '' : 's'}:{' '}
                 {fix.why}
               </p>
-              <blockquote className="border-l-2 border-foreground pl-3 text-sm font-semibold italic">
+              <blockquote className="border-s-2 border-foreground ps-3 text-sm font-semibold italic">
                 “{fix.quote}”
               </blockquote>
             </div>
@@ -120,6 +124,7 @@ export function DigestCard({
             {digest.content.wins.map((win) => (
               <li
                 key={win}
+                dir="auto"
                 className="bg-card border-2 border-foreground px-3 py-1 text-sm font-bold"
               >
                 {win}

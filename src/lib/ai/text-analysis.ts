@@ -42,7 +42,304 @@ export const generateObject = async <T>(
   throw lastError
 }
 
-const analysisSchemaFor = (target: string) =>
+// The same wording every time, so Insights can count a theme across notes.
+// Left to translate English examples, the model words them differently on
+// each call (speisenqualität, essensqualität).
+const COMMON_THEMES: Record<SummaryLanguage, Array<string>> = {
+  en: [
+    'wait time',
+    'food quality',
+    'service',
+    'price',
+    'cleanliness',
+    'atmosphere',
+    'staff friendliness',
+  ],
+  de: [
+    'wartezeit',
+    'essensqualität',
+    'service',
+    'preis',
+    'sauberkeit',
+    'atmosphäre',
+    'freundlichkeit des personals',
+  ],
+  ar: [
+    'وقت الانتظار',
+    'جودة الطعام',
+    'الخدمة',
+    'السعر',
+    'النظافة',
+    'الأجواء',
+    'لطف الموظفين',
+  ],
+  'zh-Hans': [
+    '等待时间',
+    '食物质量',
+    '服务',
+    '价格',
+    '卫生',
+    '氛围',
+    '员工态度',
+  ],
+  'zh-Hant': [
+    '等待時間',
+    '食物品質',
+    '服務',
+    '價格',
+    '衛生',
+    '氛圍',
+    '員工態度',
+  ],
+  cs: [
+    'čekací doba',
+    'kvalita jídla',
+    'obsluha',
+    'cena',
+    'čistota',
+    'atmosféra',
+    'vstřícnost personálu',
+  ],
+  da: [
+    'ventetid',
+    'madkvalitet',
+    'service',
+    'pris',
+    'renlighed',
+    'stemning',
+    'personalets venlighed',
+  ],
+  nl: [
+    'wachttijd',
+    'kwaliteit van het eten',
+    'service',
+    'prijs',
+    'netheid',
+    'sfeer',
+    'vriendelijkheid van het personeel',
+  ],
+  fi: [
+    'odotusaika',
+    'ruoan laatu',
+    'palvelu',
+    'hinta',
+    'siisteys',
+    'tunnelma',
+    'henkilökunnan ystävällisyys',
+  ],
+  fr: [
+    "temps d'attente",
+    'qualité de la nourriture',
+    'service',
+    'prix',
+    'propreté',
+    'ambiance',
+    'amabilité du personnel',
+  ],
+  el: [
+    'χρόνος αναμονής',
+    'ποιότητα φαγητού',
+    'εξυπηρέτηση',
+    'τιμή',
+    'καθαριότητα',
+    'ατμόσφαιρα',
+    'ευγένεια προσωπικού',
+  ],
+  he: [
+    'זמן המתנה',
+    'איכות האוכל',
+    'שירות',
+    'מחיר',
+    'ניקיון',
+    'אווירה',
+    'אדיבות הצוות',
+  ],
+  hi: [
+    'प्रतीक्षा समय',
+    'खाने की गुणवत्ता',
+    'सेवा',
+    'कीमत',
+    'साफ़-सफ़ाई',
+    'माहौल',
+    'स्टाफ़ का व्यवहार',
+  ],
+  hu: [
+    'várakozási idő',
+    'ételminőség',
+    'kiszolgálás',
+    'ár',
+    'tisztaság',
+    'hangulat',
+    'a személyzet kedvessége',
+  ],
+  id: [
+    'waktu tunggu',
+    'kualitas makanan',
+    'pelayanan',
+    'harga',
+    'kebersihan',
+    'suasana',
+    'keramahan staf',
+  ],
+  it: [
+    'tempo di attesa',
+    'qualità del cibo',
+    'servizio',
+    'prezzo',
+    'pulizia',
+    'atmosfera',
+    'cortesia del personale',
+  ],
+  ja: [
+    '待ち時間',
+    '料理の質',
+    'サービス',
+    '価格',
+    '清潔さ',
+    '雰囲気',
+    'スタッフの対応',
+  ],
+  ko: [
+    '대기 시간',
+    '음식 품질',
+    '서비스',
+    '가격',
+    '청결',
+    '분위기',
+    '직원 친절도',
+  ],
+  ms: [
+    'masa menunggu',
+    'kualiti makanan',
+    'perkhidmatan',
+    'harga',
+    'kebersihan',
+    'suasana',
+    'keramahan kakitangan',
+  ],
+  nb: [
+    'ventetid',
+    'matkvalitet',
+    'service',
+    'pris',
+    'renhold',
+    'atmosfære',
+    'vennlig personale',
+  ],
+  pl: [
+    'czas oczekiwania',
+    'jakość jedzenia',
+    'obsługa',
+    'cena',
+    'czystość',
+    'atmosfera',
+    'uprzejmość personelu',
+  ],
+  pt: [
+    'tempo de espera',
+    'qualidade da comida',
+    'atendimento',
+    'preço',
+    'limpeza',
+    'ambiente',
+    'simpatia da equipe',
+  ],
+  ro: [
+    'timp de așteptare',
+    'calitatea mâncării',
+    'servire',
+    'preț',
+    'curățenie',
+    'atmosferă',
+    'amabilitatea personalului',
+  ],
+  ru: [
+    'время ожидания',
+    'качество еды',
+    'обслуживание',
+    'цена',
+    'чистота',
+    'атмосфера',
+    'вежливость персонала',
+  ],
+  es: [
+    'tiempo de espera',
+    'calidad de la comida',
+    'servicio',
+    'precio',
+    'limpieza',
+    'ambiente',
+    'amabilidad del personal',
+  ],
+  sw: [
+    'muda wa kusubiri',
+    'ubora wa chakula',
+    'huduma',
+    'bei',
+    'usafi',
+    'mazingira',
+    'ukarimu wa wafanyakazi',
+  ],
+  sv: [
+    'väntetid',
+    'matkvalitet',
+    'service',
+    'pris',
+    'renlighet',
+    'atmosfär',
+    'personalens vänlighet',
+  ],
+  th: [
+    'เวลารอ',
+    'คุณภาพอาหาร',
+    'การบริการ',
+    'ราคา',
+    'ความสะอาด',
+    'บรรยากาศ',
+    'ความเป็นมิตรของพนักงาน',
+  ],
+  tr: [
+    'bekleme süresi',
+    'yemek kalitesi',
+    'hizmet',
+    'fiyat',
+    'temizlik',
+    'atmosfer',
+    'personelin güler yüzlülüğü',
+  ],
+  uk: [
+    'час очікування',
+    'якість їжі',
+    'обслуговування',
+    'ціна',
+    'чистота',
+    'атмосфера',
+    'привітність персоналу',
+  ],
+  ur: [
+    'انتظار کا وقت',
+    'کھانے کا معیار',
+    'سروس',
+    'قیمت',
+    'صفائی',
+    'ماحول',
+    'عملے کا رویہ',
+  ],
+  vi: [
+    'thời gian chờ',
+    'chất lượng món ăn',
+    'phục vụ',
+    'giá cả',
+    'vệ sinh',
+    'không khí',
+    'thái độ nhân viên',
+  ],
+}
+
+const quoted = (themes: Array<string>) =>
+  themes.map((theme) => `"${theme}"`).join(', ')
+
+const analysisSchemaFor = (target: string, themes: Array<string>) =>
   z.object({
     sentiment: z.enum(['positive', 'neutral', 'negative']),
     customerName: z
@@ -65,7 +362,7 @@ const analysisSchemaFor = (target: string) =>
     themes: z
       .array(z.string())
       .describe(
-        `One to four short lowercase topics in ${target}, e.g. "wait time", "food quality", "staff friendliness" written in ${target}`,
+        `One to four short lowercase topics in ${target}, e.g. ${quoted(themes.slice(0, 3))}`,
       ),
   })
 
@@ -80,12 +377,13 @@ export const analyseTranscript = (
   transcript: string,
   summaryLanguage: SummaryLanguage,
 ): Promise<FeedbackAnalysis> => {
-  const target = SUMMARY_LANGUAGES[summaryLanguage]
+  const target = SUMMARY_LANGUAGES[summaryLanguage].name
+  const themes = COMMON_THEMES[summaryLanguage]
   return generateObject(
-    analysisSchemaFor(target),
+    analysisSchemaFor(target, themes),
     `You analyse voice feedback a customer left for a business, transcribed by speech-to-text. The owner reads ${target}: write the translation, summary and themes in ${target}, whatever language the customer spoke.
 
-Do not use em dashes in the summary. Sentiment is the overall verdict: mixed feedback with a real complaint is negative. Keep themes consistent between recordings: reuse plain topics like "wait time", "food quality", "service", "price", "cleanliness", "atmosphere", "staff friendliness", written in ${target}.
+Do not use em dashes in the summary. Sentiment is the overall verdict: mixed feedback with a real complaint is negative. Keep themes consistent between recordings: use these exact topics whenever they fit, ${quoted(themes)}, and only add a new short ${target} topic when none does.
 
 Transcript:
 ${transcript}`,

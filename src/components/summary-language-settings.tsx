@@ -69,15 +69,17 @@ export function SummaryLanguageSettings({
               setState('idle')
             }}
           >
-            <SelectTrigger id="summary-language" className="w-48">
+            <SelectTrigger id="summary-language" className="w-full max-w-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {Object.entries(SUMMARY_LANGUAGES).map(([code, name]) => (
-                <SelectItem key={code} value={code}>
-                  {name}
-                </SelectItem>
-              ))}
+              {Object.entries(SUMMARY_LANGUAGES).map(
+                ([code, { name, native }]) => (
+                  <SelectItem key={code} value={code}>
+                    {name === native ? name : `${name} (${native})`}
+                  </SelectItem>
+                ),
+              )}
             </SelectContent>
           </Select>
         </div>

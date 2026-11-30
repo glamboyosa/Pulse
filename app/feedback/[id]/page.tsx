@@ -126,7 +126,7 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
             )}
 
             {feedbackData.summary && (
-              <p className="text-2xl font-black leading-snug">
+              <p dir="auto" className="text-2xl font-black leading-snug">
                 {feedbackData.summary}
               </p>
             )}
@@ -138,9 +138,12 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
             {feedbackData.translation && (
               <div className="bg-accent border-2 border-foreground p-6">
                 <h2 className="text-xl font-black mb-4">
-                  In {SUMMARY_LANGUAGES[feedbackData.translationLanguage]}
+                  In {SUMMARY_LANGUAGES[feedbackData.translationLanguage].name}
                 </h2>
-                <p className="font-semibold leading-relaxed whitespace-pre-wrap">
+                <p
+                  dir="auto"
+                  className="font-semibold leading-relaxed whitespace-pre-wrap"
+                >
                   {feedbackData.translation}
                 </p>
               </div>
