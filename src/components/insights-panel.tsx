@@ -135,7 +135,9 @@ export function InsightsPanel({
               {themes.map((theme) => (
                 <li key={theme.theme}>
                   <div className="flex items-baseline justify-between gap-3 mb-1">
-                    <span className="font-black uppercase">{theme.theme}</span>
+                    <span dir="auto" className="font-black uppercase">
+                      {theme.theme}
+                    </span>
                     <span className="flex items-center gap-1 text-sm font-bold tabular-nums">
                       {theme.mentions}
                       {insights.days !== null && (

@@ -264,34 +264,41 @@ describe('loginAction', () => {
     })
   })
 
-  it('writes summaries in German for an owner signing up from Germany, Austria or Switzerland', async () => {
-    for (const [country, as] of [
-      ['DE', 'de-owner@example.test'],
-      ['AT', 'at-owner@example.test'],
-      ['CH', 'ch-owner@example.test'],
+  it("writes summaries in the main language of the owner's country", async () => {
+    for (const [country, expected] of [
+      ['DE', 'de'],
+      ['AT', 'de'],
+      ['CH', 'de'],
+      ['FR', 'fr'],
+      ['BR', 'pt'],
+      ['JP', 'ja'],
+      ['TW', 'zh-Hant'],
+      ['CN', 'zh-Hans'],
+      ['MA', 'fr'],
     ]) {
+      const as = `${country.toLowerCase()}-owner@example.test`
       request.headers = { 'x-vercel-ip-country': country }
       await issueCode('123456', { email: as })
       await login('123456', as)
       const [owner] = await db.select().from(users).where(eq(users.email, as))
-      expect(owner.summaryLanguage).toBe('de')
+      expect(owner.summaryLanguage).toBe(expected)
     }
   })
 
-  it('writes summaries in English elsewhere, or when the country is unknown', async () => {
-    request.headers = { 'x-vercel-ip-country': 'NG' }
-    await issueCode('123456')
-    await login('123456')
-    expect((await signedUp()).summaryLanguage).toBe('en')
-
-    request.headers = {}
-    await issueCode('654321', { email: 'other@example.test' })
-    await login('654321', 'other@example.test')
-    const [other] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, 'other@example.test'))
-    expect(other.summaryLanguage).toBe('en')
+  it('writes summaries in English where businesses mostly work in English, or the country is unknown', async () => {
+    for (const [country, as] of [
+      ['NG', 'ng-owner@example.test'],
+      ['IN', 'in-owner@example.test'],
+      ['GB', 'gb-owner@example.test'],
+      [null, 'unknown-owner@example.test'],
+      ['not a country', 'bad-owner@example.test'],
+    ] as const) {
+      request.headers = country ? { 'x-vercel-ip-country': country } : {}
+      await issueCode('123456', { email: as })
+      await login('123456', as)
+      const [owner] = await db.select().from(users).where(eq(users.email, as))
+      expect(owner.summaryLanguage).toBe('en')
+    }
   })
 
   it("keeps a returning owner's chosen language, wherever they sign in from", async () => {

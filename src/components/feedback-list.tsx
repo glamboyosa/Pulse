@@ -139,9 +139,9 @@ const NoteText = ({
           <Languages aria-hidden="true" className="mt-1 size-4 shrink-0" />
           <span data-clamp className={clamp}>
             <span className="sr-only">
-              In {SUMMARY_LANGUAGES[translated.language]}:{' '}
+              In {SUMMARY_LANGUAGES[translated.language].name}:{' '}
             </span>
-            {translated.text}
+            <span dir="auto">{translated.text}</span>
           </span>
         </p>
       )}
@@ -455,7 +455,10 @@ export function FeedbackList({
                   </div>
                 </div>
                 {item.summary && (
-                  <p className="mb-3 font-display text-xl font-bold leading-snug">
+                  <p
+                    dir="auto"
+                    className="mb-3 font-display text-xl font-bold leading-snug"
+                  >
                     {item.summary}
                   </p>
                 )}

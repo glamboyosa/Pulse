@@ -105,7 +105,7 @@ export const writeDigest = async (
     .select({ summaryLanguage: users.summaryLanguage })
     .from(users)
     .where(eq(users.id, userId))
-  const target = SUMMARY_LANGUAGES[owner.summaryLanguage]
+  const target = SUMMARY_LANGUAGES[owner.summaryLanguage].name
 
   const lines = recent.map(
     (f, i) =>

@@ -926,7 +926,7 @@ describe('summary language setting', () => {
     expect((await putLanguage('de')).status).toBe(401)
   })
 
-  it('switches an owner to German and back', async () => {
+  it('switches an owner to another language and back', async () => {
     const owner = await createBusiness()
     const cookie = await sessionCookie(owner)
     expect((await putLanguage('de', cookie)).status).toBe(200)
@@ -937,7 +937,7 @@ describe('summary language setting', () => {
 
   it('refuses a language Pulse does not write in', async () => {
     const owner = await createBusiness()
-    const response = await putLanguage('fr', await sessionCookie(owner))
+    const response = await putLanguage('xx', await sessionCookie(owner))
     expect(response.status).toBeGreaterThanOrEqual(400)
     expect(response.status).toBeLessThan(500)
     expect(await languageOf(owner.id)).toBe('en')

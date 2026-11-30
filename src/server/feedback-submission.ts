@@ -264,14 +264,18 @@ export const analyseFeedback = async (
   // Keep the customer's own words when they spoke the owner's language, even
   // if the model returned a cleaned-up "translation". The model decides, not
   // speech-to-text, which hears English-based creoles such as Pidgin as English.
-  const translation = analysis?.language
-    .trim()
-    .toLowerCase()
-    .startsWith(SUMMARY_LANGUAGES[summaryLanguage].toLowerCase())
-    ? null
-    : (analysis?.translation ?? null)
+  // Whole words only: "English (US)" is English, but Malayalam is not Malay.
+  const spoken = analysis?.language.trim().toLowerCase() ?? ''
+  const target = SUMMARY_LANGUAGES[summaryLanguage].name.toLowerCase()
+  const sameLanguage = spoken === target || spoken.startsWith(`${target} `)
+  const translation = sameLanguage ? null : (analysis?.translation ?? null)
   const themes = [
-    ...new Set(analysis?.themes.map((theme) => theme.trim().toLowerCase())),
+    ...new Set(
+      // Turkish needs its own rules: "İ" is "i", not "i" plus a dot.
+      analysis?.themes.map((theme) =>
+        theme.trim().toLocaleLowerCase(summaryLanguage),
+      ),
+    ),
   ]
     .filter(Boolean)
     .slice(0, 4)

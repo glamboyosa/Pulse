@@ -305,6 +305,48 @@ describe('processing', () => {
     })
   })
 
+  it("translates a language whose name starts with the owner's, such as Malayalam for a Malay owner", async () => {
+    const { owner, feedbackId } = await submitted()
+    await db
+      .update(users)
+      .set({ summaryLanguage: 'ms' })
+      .where(eq(users.id, owner.id))
+    ai.transcribe.mockResolvedValueOnce('ഭക്ഷണം നല്ലതായിരുന്നു.')
+    ai.analyse.mockResolvedValueOnce({
+      sentiment: 'positive',
+      customerName: null,
+      language: 'Malayalam',
+      translation: 'Makanan itu sedap.',
+      summary: 'Pelanggan suka makanan.',
+      themes: ['kualiti makanan'],
+    })
+    const saved = await analyseFeedback(feedbackId, { audio })
+    expect(ai.analyse).toHaveBeenCalledWith('ഭക്ഷണം നല്ലതായിരുന്നു.', 'ms')
+    expect(saved).toMatchObject({
+      language: 'Malayalam',
+      translation: 'Makanan itu sedap.',
+      translationLanguage: 'ms',
+    })
+  })
+
+  it("lowercases a Turkish owner's themes with Turkish rules", async () => {
+    const { owner, feedbackId } = await submitted()
+    await db
+      .update(users)
+      .set({ summaryLanguage: 'tr' })
+      .where(eq(users.id, owner.id))
+    ai.analyse.mockResolvedValueOnce({
+      sentiment: 'positive',
+      customerName: null,
+      language: 'English',
+      translation: 'Kahve harikaydı.',
+      summary: 'Müşteri kahveyi sevdi.',
+      themes: ['İkram', 'ikram'],
+    })
+    const saved = await analyseFeedback(feedbackId, { audio })
+    expect(saved?.themes).toEqual(['ikram'])
+  })
+
   it('keeps the transcript when analysis fails', async () => {
     const { feedbackId } = await submitted()
     ai.analyse.mockRejectedValueOnce(new Error('LLM down'))
