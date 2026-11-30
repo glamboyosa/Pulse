@@ -8,7 +8,7 @@ import { CUSTOM_PULSES_MAX, PACKS, formatUsd } from '@/lib/pricing'
 
 const title = 'QR code customer feedback for restaurants'
 const description =
-  'A QR code on each table. Guests leave a short voice note in their own language; you read it in English, with alerts and a weekly list of what to fix.'
+  'A QR code on each table. Guests leave a short voice note in their own language; you read it in your language, with alerts and a weekly list of what to fix.'
 
 export const metadata = pageMetadata({
   title,
@@ -26,7 +26,7 @@ const FAQS = [
   },
   {
     q: 'What if customers speak Yoruba, Pidgin or another language?',
-    a: 'Pulse detects the language on its own and gives you an English translation beside the original. It is tested with English, Nigerian Pidgin, Yoruba, French and Portuguese, and handles most widely spoken languages.',
+    a: 'Pulse detects the language on its own and gives you a translation into your language beside the original. It is tested with English, Nigerian Pidgin, Yoruba, French and Portuguese, and handles most widely spoken languages.',
   },
   {
     q: 'How much does it cost?',
@@ -45,7 +45,7 @@ const FAQS = [
 const STEPS = [
   'Print a table tent or sticker with your logo and question, in one click.',
   'Guests scan, tap record and say what they think, in their own language.',
-  'Each note arrives transcribed, translated into English and summarised.',
+  'Each note arrives transcribed, translated into your language and summarised.',
   'Unhappy feedback is emailed to you straight away, so you can fix it while they are still in the restaurant.',
   'Every Monday you get up to three things to fix, with how many people raised each one, in their own words.',
 ]
@@ -78,7 +78,7 @@ export default function RestaurantsPage() {
     <GuidePage
       eyebrow="Voice feedback for restaurants"
       title={title}
-      answer="Pulse lets restaurant guests leave feedback by scanning a QR code on the table and recording a short voice note in their own language. You read every note in English, get an email when someone is unhappy, and get a weekly list of what to fix. No app for guests and no subscription."
+      answer="Pulse lets restaurant guests leave feedback by scanning a QR code on the table and recording a short voice note in their own language. You read every note in your language, get an email when someone is unhappy, and get a weekly list of what to fix. No app for guests and no subscription."
       visual={<HeroMock />}
       faqs={FAQS}
       faqTinted={false}

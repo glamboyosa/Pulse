@@ -42,10 +42,10 @@ export default function AboutPage() {
           </p>
           <p>
             For the owner, every voice note arrives transcribed and summarised,
-            in English even when the customer spoke Yoruba, Pidgin, French or
-            Portuguese. Unhappy customers trigger an email straight away, and
-            every Monday brings a short list of what to fix, in customers’ own
-            words.
+            in the owner’s own language even when the customer spoke Yoruba,
+            Pidgin, French or Portuguese. Unhappy customers trigger an email
+            straight away, and every Monday brings a short list of what to fix,
+            in customers’ own words.
           </p>
         </section>
 

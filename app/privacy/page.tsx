@@ -67,8 +67,9 @@ export default function PrivacyPage() {
             you scanned. Nobody else sees it.
           </li>
           <li>
-            It is transcribed and, if needed, translated into English by AI. The
-            AI also writes a one-line summary and picks out topics.
+            It is transcribed and, if needed, translated by AI into the
+            business’s language. The AI also writes a one-line summary and picks
+            out topics.
           </li>
           <li>
             The AI services that transcribe and summarise your feedback

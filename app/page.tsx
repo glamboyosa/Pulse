@@ -56,7 +56,7 @@ const STEPS = [
 const FEATURES = [
   {
     icon: Languages,
-    title: 'Any language, read in English',
+    title: 'Any language, read in yours',
     body: 'Yoruba, Pidgin, French, Portuguese and many more are detected on their own and translated, with the original kept beside it.',
   },
   {
@@ -107,7 +107,7 @@ const FAQS = [
   },
   {
     q: 'Which languages work?',
-    a: 'Speech-to-text detects the language on its own, and it handles most widely spoken languages. We test with English, Nigerian Pidgin, Yoruba, French and Portuguese. Anything not in English comes with a translation.',
+    a: 'Speech-to-text detects the language on its own, and it handles most widely spoken languages. We test with English, Nigerian Pidgin, Yoruba, French and Portuguese. Anything not in your language comes with a translation, and you choose that language: English, German, French, Japanese and about 30 more.',
   },
   {
     q: 'Is there a subscription?',
@@ -233,8 +233,8 @@ export default async function HomePage() {
               </h1>
               <p className="mb-8 max-w-[52ch] text-lg font-medium text-muted-foreground md:text-xl">
                 They scan a QR code and leave a voice note, in any language. You
-                get the transcript, an English translation, an alert when
-                someone is unhappy, and a weekly list of what to fix.
+                get the transcript, a translation into your language, an alert
+                when someone is unhappy, and a weekly list of what to fix.
               </p>
               <div className="flex flex-wrap items-center gap-4">
                 <Button asChild size="lg">

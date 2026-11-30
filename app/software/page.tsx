@@ -49,8 +49,8 @@ const FEATURES = [
   },
   {
     icon: Languages,
-    title: 'Any language, read in English',
-    body: 'Users talk in the language they think in. You read the original next to an English translation.',
+    title: 'Any language, read in yours',
+    body: 'Users talk in the language they think in. You read the original next to a translation into your language.',
   },
   {
     icon: BellRing,

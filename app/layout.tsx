@@ -20,7 +20,7 @@ export const appUrl =
   process.env.NEXT_PUBLIC_APP_URL || 'https://www.pulseapp.click'
 export const title = 'Pulse: hear what your customers really think'
 export const description =
-  'Customers scan a QR code and leave a voice note in their own language. You get the transcript, an English translation, alerts when someone is unhappy and a weekly list of what to fix. 5 free pulses to start.'
+  'Customers scan a QR code and leave a voice note in their own language. You get the transcript, a translation into your language, alerts when someone is unhappy and a weekly list of what to fix. 5 free pulses to start.'
 
 // Link previews: a 1200x630 image of the landing hero, in /public. The home
 // page adds a short video of it (see app/page.tsx).

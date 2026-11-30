@@ -26,7 +26,7 @@ const ROWS: Array<[string, string, string]> = [
   ],
   [
     'Languages',
-    'Most widely spoken languages, translated into English for you',
+    'Most widely spoken languages, translated into your language for you',
     'Shown as written, with machine translation for readers',
   ],
   [
