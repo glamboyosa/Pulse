@@ -7,7 +7,7 @@ import { GET as cronGET } from '../app/api/cron/weekly-digest/route'
 import { GET as retentionGET } from '../app/api/cron/retention/route'
 import { createBusiness, pulsesOf, resetDatabase } from './support/db'
 import { orderPayload, signedWebhook } from './support/polar'
-import { feedback, otpCodes } from '@/db/schema'
+import { feedback, otpCodes, users } from '@/db/schema'
 import { db } from '@/db/index'
 
 const background = vi.hoisted(() => ({ tasks: [] as Array<() => unknown> }))
@@ -33,7 +33,7 @@ vi.mock('@/lib/ai/text-analysis', () => ({
     sentiment: 'positive',
     customerName: null,
     language: 'English',
-    englishTranslation: null,
+    translation: null,
     summary: 'Lovely service.',
     themes: ['service'],
   }),
@@ -899,6 +899,48 @@ describe('feedback page settings', () => {
     expect(await response.json()).toEqual({
       error: 'Use a Google review link (g.page, google.com or maps.app.goo.gl)',
     })
+  })
+})
+
+describe('summary language setting', () => {
+  const putLanguage = async (language: string, cookie?: string) =>
+    PUT(
+      new Request(`${base}/settings/summary-language`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          ...(cookie ? { cookie } : {}),
+        },
+        body: JSON.stringify({ language }),
+      }),
+    )
+  const languageOf = async (userId: string) =>
+    (
+      await db
+        .select({ summaryLanguage: users.summaryLanguage })
+        .from(users)
+        .where(eq(users.id, userId))
+    )[0].summaryLanguage
+
+  it('needs a session', async () => {
+    expect((await putLanguage('de')).status).toBe(401)
+  })
+
+  it('switches an owner to German and back', async () => {
+    const owner = await createBusiness()
+    const cookie = await sessionCookie(owner)
+    expect((await putLanguage('de', cookie)).status).toBe(200)
+    expect(await languageOf(owner.id)).toBe('de')
+    expect((await putLanguage('en', cookie)).status).toBe(200)
+    expect(await languageOf(owner.id)).toBe('en')
+  })
+
+  it('refuses a language Pulse does not write in', async () => {
+    const owner = await createBusiness()
+    const response = await putLanguage('fr', await sessionCookie(owner))
+    expect(response.status).toBeGreaterThanOrEqual(400)
+    expect(response.status).toBeLessThan(500)
+    expect(await languageOf(owner.id)).toBe('en')
   })
 })
 

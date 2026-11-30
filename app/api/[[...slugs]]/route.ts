@@ -13,6 +13,8 @@ import { getAudioUrl } from '@/lib/storage/r2'
 import { getUserFromSession } from '@/lib/auth-helpers'
 import { getResendClient } from '@/lib/utils/resend'
 import { escapeHtml } from '@/lib/utils/html'
+import type { SummaryLanguage } from '@/lib/summary-language'
+import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import {
   CheckoutError,
   createCheckout,
@@ -438,6 +440,27 @@ const app = new Elysia({ prefix: '/api' })
     {
       body: t.Object({
         origins: t.Array(t.String({ maxLength: 300 }), { maxItems: 50 }),
+      }),
+    },
+  )
+  .put(
+    '/settings/summary-language',
+    async ({ body, request }) => {
+      const user = await getUserFromSession(request)
+      if (!user) return json(401, { error: 'Unauthorized' })
+      await db
+        .update(users)
+        .set({ summaryLanguage: body.language, updatedAt: new Date() })
+        .where(eq(users.id, user.id))
+      return { success: true }
+    },
+    {
+      body: t.Object({
+        language: t.Union(
+          (Object.keys(SUMMARY_LANGUAGES) as Array<SummaryLanguage>).map(
+            (code) => t.Literal(code),
+          ),
+        ),
       }),
     },
   )

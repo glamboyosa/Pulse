@@ -2,39 +2,43 @@ import { and, count, desc, eq, gte, lt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 
 import { db } from '@/db/index'
-import { feedback, weeklyDigests } from '@/db/schema'
+import { feedback, users, weeklyDigests } from '@/db/schema'
 import { generateObject } from '@/lib/ai/text-analysis'
+import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { sendWeeklyDigestEmail } from '@/lib/email/weekly-digest'
 
-const digestSchema = z.object({
-  headline: z
-    .string()
-    .describe(
-      'How the week went in at most 15 words, plain and specific, e.g. "Food is loved, but slow service cost you this week"',
-    ),
-  fixes: z
-    .array(
-      z.object({
-        title: z.string().describe('What to fix, as a short instruction'),
-        customers: z
-          .number()
-          .int()
-          .describe('How many of these customers raised it'),
-        why: z.string().describe('What they said went wrong, in one sentence'),
-        quote: z
-          .string()
-          .describe('A short, exact quote from one customer, in English'),
-      }),
-    )
-    .max(3)
-    .describe('Up to three things to fix, most urgent first'),
-  wins: z
-    .array(z.string())
-    .max(3)
-    .describe('Up to three things customers loved, each one short sentence'),
-})
+const digestSchemaFor = (target: string) =>
+  z.object({
+    headline: z
+      .string()
+      .describe(
+        'How the week went in at most 15 words, plain and specific, e.g. "Food is loved, but slow service cost you this week"',
+      ),
+    fixes: z
+      .array(
+        z.object({
+          title: z.string().describe('What to fix, as a short instruction'),
+          customers: z
+            .number()
+            .int()
+            .describe('How many of these customers raised it'),
+          why: z
+            .string()
+            .describe('What they said went wrong, in one sentence'),
+          quote: z
+            .string()
+            .describe(`A short quote from one customer, in ${target}`),
+        }),
+      )
+      .max(3)
+      .describe('Up to three things to fix, most urgent first'),
+    wins: z
+      .array(z.string())
+      .max(3)
+      .describe('Up to three things customers loved, each one short sentence'),
+  })
 
-export type DigestContent = z.infer<typeof digestSchema>
+export type DigestContent = z.infer<ReturnType<typeof digestSchemaFor>>
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
 /** Fewer recordings than this make a digest that is mostly guesswork. */
@@ -97,15 +101,21 @@ export const writeDigest = async (
 
   if (recent.length < MIN_FEEDBACK_FOR_DIGEST) return null
 
+  const [owner] = await db
+    .select({ summaryLanguage: users.summaryLanguage })
+    .from(users)
+    .where(eq(users.id, userId))
+  const target = SUMMARY_LANGUAGES[owner.summaryLanguage]
+
   const lines = recent.map(
     (f, i) =>
       `${i + 1}. [${f.sentiment ?? 'unknown'}] [${f.themes.join(', ')}] ${f.translation ?? f.transcript}`,
   )
   return generateObject(
-    digestSchema,
-    `You write a weekly feedback digest for a small business owner. Below are ${recent.length} voice feedback transcripts from one week, newest first, with sentiment and themes.
+    digestSchemaFor(target),
+    `You write a weekly feedback digest for a small business owner who reads ${target}. Below are ${recent.length} voice feedback transcripts from one week, newest first, with sentiment and themes.
 
-Be specific and honest. Write plainly, with no em dashes. Only mention fixes customers actually raised; return fewer than three if fewer were raised. Quotes must be copied from the transcripts, not invented. Count how many customers raised each fix.
+Write the whole digest in ${target}. Be specific and honest. Write plainly, with no em dashes. Only mention fixes customers actually raised; return fewer than three if fewer were raised. Quotes must come from the transcripts, not invented: copy them exactly, or translate them faithfully into ${target} when the transcript is in another language. Count how many customers raised each fix.
 
 ${lines.join('\n')}`,
     // Reading a week of feedback takes longer than one recording.

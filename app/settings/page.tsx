@@ -5,6 +5,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getSession } from '../../lib/session'
 import { AccountData } from '@/components/account-data'
 import { BrandingForm } from '@/components/branding-form'
+import { SummaryLanguageSettings } from '@/components/summary-language-settings'
 import { VoucherSettings } from '@/components/voucher-settings'
 import { WidgetSettings } from '@/components/widget-settings'
 import { getUserById } from '@/lib/auth-helpers'
@@ -60,6 +61,9 @@ export default async function SettingsPage() {
             initial={widgetSettingsFromUser(user)}
             appUrl={env.SERVER_URL ?? 'https://www.pulseapp.click'}
           />
+        </div>
+        <div className="mt-10">
+          <SummaryLanguageSettings initial={user.summaryLanguage} />
         </div>
         <div className="mt-10">
           <AccountData confirmWord={user.uniqueCode ?? 'DELETE'} />

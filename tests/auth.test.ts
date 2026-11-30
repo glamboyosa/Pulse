@@ -264,6 +264,44 @@ describe('loginAction', () => {
     })
   })
 
+  it('writes summaries in German for an owner signing up from Germany, Austria or Switzerland', async () => {
+    for (const [country, as] of [
+      ['DE', 'de-owner@example.test'],
+      ['AT', 'at-owner@example.test'],
+      ['CH', 'ch-owner@example.test'],
+    ]) {
+      request.headers = { 'x-vercel-ip-country': country }
+      await issueCode('123456', { email: as })
+      await login('123456', as)
+      const [owner] = await db.select().from(users).where(eq(users.email, as))
+      expect(owner.summaryLanguage).toBe('de')
+    }
+  })
+
+  it('writes summaries in English elsewhere, or when the country is unknown', async () => {
+    request.headers = { 'x-vercel-ip-country': 'NG' }
+    await issueCode('123456')
+    await login('123456')
+    expect((await signedUp()).summaryLanguage).toBe('en')
+
+    request.headers = {}
+    await issueCode('654321', { email: 'other@example.test' })
+    await login('654321', 'other@example.test')
+    const [other] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'other@example.test'))
+    expect(other.summaryLanguage).toBe('en')
+  })
+
+  it("keeps a returning owner's chosen language, wherever they sign in from", async () => {
+    await createBusiness({ email, summaryLanguage: 'en' })
+    request.headers = { 'x-vercel-ip-country': 'DE' }
+    await issueCode('123456')
+    await login('123456')
+    expect((await signedUp()).summaryLanguage).toBe('en')
+  })
+
   it('ignores a source cookie that has been tampered with', async () => {
     arrivedFrom('meta/ng/<script>')
     await issueCode('123456')

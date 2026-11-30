@@ -14,6 +14,7 @@ import { feedback } from '@/db/schema'
 import { retryAnalysis } from '@/server/feedback-submission'
 import { ReplyBox } from '@/components/reply-box'
 import { SENTIMENT_STYLE, isSentiment } from '@/lib/sentiment'
+import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { isUuid } from '@/lib/uuid'
 import { DeleteFeedbackButton } from '@/components/delete-feedback-button'
 
@@ -136,7 +137,9 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
 
             {feedbackData.translation && (
               <div className="bg-accent border-2 border-foreground p-6">
-                <h2 className="text-xl font-black mb-4">In English</h2>
+                <h2 className="text-xl font-black mb-4">
+                  In {SUMMARY_LANGUAGES[feedbackData.translationLanguage]}
+                </h2>
                 <p className="font-semibold leading-relaxed whitespace-pre-wrap">
                   {feedbackData.translation}
                 </p>

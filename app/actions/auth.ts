@@ -14,6 +14,7 @@ import { OTP_MAX_ATTEMPTS } from '@/lib/otp'
 import { getUserById } from '@/lib/auth-helpers'
 import { dashboardReturnPath } from '@/lib/return-path'
 import { SIGNUP_SOURCE_COOKIE, parseSignupSource } from '@/lib/signup-source'
+import { summaryLanguageForCountry } from '@/lib/summary-language'
 import { deleteAccount } from '@/server/account-data'
 import { freePulsesFor } from '@/server/free-pulses'
 import { ipFromHeaders } from '@/server/rate-limit'
@@ -85,7 +86,12 @@ export async function loginAction(
     .limit(1)
 
   if (user.length === 0) {
-    const ip = ipFromHeaders(await headers())
+    const requestHeaders = await headers()
+    const ip = ipFromHeaders(requestHeaders)
+    // The same country Vercel gives the pricing page for local currency.
+    const summaryLanguage = summaryLanguageForCountry(
+      requestHeaders.get('x-vercel-ip-country'),
+    )
     const signupSource = parseSignupSource(
       (await cookies()).get(SIGNUP_SOURCE_COOKIE)?.value,
     )
@@ -104,6 +110,7 @@ export async function loginAction(
               pulsesRemaining: free.pulses,
               freePulsesWithheld: free.reason,
               signupSource,
+              summaryLanguage,
             })
             .onConflictDoNothing({ target: users.email })
             .returning()
