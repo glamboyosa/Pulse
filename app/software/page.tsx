@@ -258,8 +258,8 @@ export default async function SoftwarePage() {
             </h2>
             <p className="max-w-[60ch] text-lg font-medium text-muted-foreground">
               One pulse is one piece of feedback, spoken or typed, from your
-              website or a QR code. Start with 5 free, then packs from{' '}
-              {formatUsd(smallestPack.priceCents)}
+              website or a QR code. Start with 5 free, no credit card needed,
+              then packs from {formatUsd(smallestPack.priceCents)}
               {localPricing &&
                 ` (${formatLocalApprox(smallestPack.priceCents, localPricing)})`}{' '}
               for {smallestPack.pulses}. No subscription.{' '}

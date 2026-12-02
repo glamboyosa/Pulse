@@ -4,7 +4,7 @@ const llmsTxt = (appUrl: string) => `# Pulse
 
 > Voice feedback for businesses. Customers record a short voice note from a QR code, a website button or a mobile app, and the business reads it transcribed and translated.
 
-Pulse costs nothing to start (5 free pulses), then pay per piece of feedback with no subscription. Customers need no app or account, and can speak in their own language.
+Pulse costs nothing to start (5 free pulses, no credit card), then pay per piece of feedback with no subscription. Customers need no app or account, and can speak in their own language.
 
 Agents adding the feedback widget to a website or React Native app for a user should follow the setup guide below.
 

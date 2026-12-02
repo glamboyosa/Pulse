@@ -114,6 +114,10 @@ const FAQS = [
     a: 'No. Buy pulses when you need them. New businesses start with 5 free.',
   },
   {
+    q: 'Do I need a credit card?',
+    a: 'Not to start: your 5 free pulses need no card. When you buy more, Polar takes the payment, so we never see or store your card details.',
+  },
+  {
     q: 'What happens to recordings?',
     a: 'Only your business sees them. Recordings are deleted automatically after 12 months; transcripts stay until you delete them. The privacy page lists every service involved.',
   },
@@ -226,7 +230,7 @@ export default async function HomePage() {
           <div className="mx-auto grid max-w-6xl items-center gap-16 px-4 pt-14 pb-24 md:grid-cols-[1.1fr_1fr] md:pt-20 md:pb-28">
             <div>
               <p className="mb-5 inline-block rounded-md border-2 border-foreground bg-accent px-3 py-1 text-sm font-bold">
-                Voice feedback for restaurants, salons and shops
+                Voice feedback for restaurants, shops and events
               </p>
               <h1 className="mb-6 text-5xl leading-[0.95] font-extrabold tracking-tight md:text-7xl">
                 Hear what your customers really think.
@@ -245,7 +249,8 @@ export default async function HomePage() {
                 </Button>
               </div>
               <p className="mt-6 text-sm font-semibold text-muted-foreground">
-                No app for customers · No subscription · Pulses never expire
+                No credit card · No app for customers · No subscription · Pulses
+                never expire
               </p>
               <p className="mt-3 text-sm font-semibold">
                 Building software?{' '}
@@ -340,9 +345,10 @@ export default async function HomePage() {
               Pay per voice note
             </h2>
             <p className="mb-12 max-w-[60ch] text-lg font-medium text-muted-foreground">
-              Start with 5 free pulses. One pulse is one piece of feedback, with
-              transcription, translation and alerts included. Or choose any
-              amount from {CUSTOM_PULSES_MIN} to {CUSTOM_PULSES_MAX}.
+              Start with 5 free pulses, no credit card needed. One pulse is one
+              piece of feedback, with transcription, translation and alerts
+              included. Or choose any amount from {CUSTOM_PULSES_MIN} to{' '}
+              {CUSTOM_PULSES_MAX}.
             </p>
             <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {PACKS.map((pack) => {
