@@ -134,6 +134,8 @@ test('long notes show two clean lines and expand in place', async ({
     hasText: 'Long wait, no word why',
   })
   const text = card.getByText(/^The food was lovely/)
+  // The notes stream in after the tab's skeleton.
+  await expect(text).toBeVisible()
   // Nothing of a third line shows below the text, inside the box's padding.
   const box = (await text.locator('..').boundingBox())!
   const shown = (await text.boundingBox())!

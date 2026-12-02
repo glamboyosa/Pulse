@@ -26,6 +26,13 @@ const nextConfig = {
   // Outside sites link to /contact; the support address is on /about.
   redirects: async () => [
     { source: '/contact', destination: '/about', permanent: true },
+    // Insights used to live at /dashboard?tab=insights; sent digests link there.
+    {
+      source: '/dashboard',
+      has: [{ type: 'query', key: 'tab', value: 'insights' }],
+      destination: '/dashboard/insights',
+      permanent: false,
+    },
   ],
   experimental: {
     serverActions: {

@@ -25,7 +25,7 @@ export const sendWeeklyDigestEmail = async ({
   idempotencyKey,
 }: DigestEmail) => {
   const appUrl = env.SERVER_URL || 'https://pulseapp.click'
-  const insightsUrl = `${appUrl}/dashboard?tab=insights`
+  const insightsUrl = `${appUrl}/dashboard/insights`
 
   const fixesHtml = content.fixes
     .map(

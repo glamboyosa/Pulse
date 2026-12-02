@@ -53,7 +53,7 @@ test('the owner sees what customers feel and gets a digest of what to fix', asyn
   )
 
   await page.getByRole('link', { name: 'INSIGHTS' }).click()
-  await page.waitForURL('**/dashboard?tab=insights')
+  await page.waitForURL('**/dashboard/insights')
   await expect(page.getByRole('img', { name: /Negative 50%/ })).toBeVisible()
   const themes = page.locator('li', { hasText: 'wait time' })
   await expect(themes.getByText('2 unhappy')).toBeVisible()
@@ -68,4 +68,28 @@ test('the owner sees what customers feel and gets a digest of what to fix', asyn
     path: testInfo.outputPath('insights.png'),
     fullPage: true,
   })
+})
+
+test('old Insights links from digest emails still open Insights', async ({
+  page,
+}) => {
+  const run = `old-link-${Date.now().toString(36)}`
+  await signUpBusiness(page, `delivered+${run}@resend.dev`, `e2e-${run}`)
+  const tabs = page.getByRole('navigation', { name: 'Dashboard' })
+  await page.goto('/dashboard?tab=insights')
+  // The redirect keeps the old query string; the path is what matters.
+  await expect(page).toHaveURL(/\/dashboard\/insights(\?|$)/)
+  await expect(tabs.getByRole('link', { name: 'Insights' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await page.goto('/dashboard?insights')
+  await expect(page).toHaveURL(/\/dashboard\/insights$/)
+  // Back to Feedback, and the tab follows.
+  await tabs.getByRole('link', { name: 'Feedback' }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(tabs.getByRole('link', { name: 'Feedback' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
 })

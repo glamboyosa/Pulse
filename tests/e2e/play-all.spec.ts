@@ -66,7 +66,7 @@ test('the owner plays every note about a theme, one after another', async ({
 }, testInfo) => {
   await signedUp(page, `playall-${testInfo.project.name}`)
   await serveRecordings(page)
-  await page.goto('/dashboard?tab=insights')
+  await page.goto('/dashboard/insights')
   const status = page.getByRole('status').filter({ hasText: ' of ' })
 
   const nextLink = page.waitForRequest(/\/api\/feedback\/[^/]+\/audio-url$/)
@@ -136,7 +136,7 @@ test('an expired link is refreshed and a dead recording is skipped', async ({
       return false
     },
   })
-  await page.goto('/dashboard?tab=insights')
+  await page.goto('/dashboard/insights')
   const status = page.getByRole('status').filter({ hasText: ' of ' })
 
   await page

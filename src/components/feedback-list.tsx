@@ -190,6 +190,17 @@ export function FeedbackList({
     refetchInterval: 30_000,
   })
 
+  // The stats above the list live in the dashboard layout, which doesn't
+  // re-render on its own: refresh it when the poll brings in new feedback.
+  const count = feedbackData.feedback.length
+  // Seeded from what the list first shows, which may come from the cache.
+  const seenCount = useRef(count)
+  useEffect(() => {
+    if (count === seenCount.current) return
+    seenCount.current = count
+    router.refresh()
+  }, [count, router])
+
   const feedbackList = feedbackData.feedback.map((f) =>
     Object.assign({}, f, {
       date: formatRelativeTime(f.createdAt),
