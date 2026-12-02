@@ -5,7 +5,6 @@ import { createBusiness, pulsesOf, resetDatabase } from './support/db'
 import type { PaidOrder } from '@/server/billing'
 import { db } from '@/db/index'
 import { feedback, pulsePurchases, users } from '@/db/schema'
-import { PolarError } from '@polar-sh/sdk/models/errors/polarerror.js'
 import { customPriceCents } from '@/lib/pricing'
 import {
   CheckoutError,
@@ -434,70 +433,19 @@ describe('billingHistory', () => {
 })
 
 describe('customerPortalUrl', () => {
-  const owner = { id: 'owner-id', email: 'owner@example.test' }
-  const returnUrl = 'https://pulse.test/dashboard/billing'
-  const polarError = (status: number) =>
-    new PolarError('Polar error', {
-      response: new Response('', { status }),
-      request: new Request('https://polar.test'),
-      body: '',
-    })
-  const fakeClient = (
-    sessions: Array<unknown>,
-    customers: Array<{ id: string }> = [],
-  ) => {
-    const create = vi.fn()
-    for (const result of sessions) {
-      if (result instanceof Error) create.mockRejectedValueOnce(result)
-      else create.mockResolvedValueOnce(result)
-    }
-    const list = vi.fn().mockResolvedValue({ result: { items: customers } })
-    return {
-      create,
-      list,
-      client: { customerSessions: { create }, customers: { list } } as never,
-    }
-  }
+  it("opens Polar's portal for the owner's external id and returns to billing", async () => {
+    const create = vi
+      .fn()
+      .mockResolvedValue({ customerPortalUrl: 'https://polar.test/portal' })
 
-  it("opens Polar's portal for the owner's external id", async () => {
-    const { create, list, client } = fakeClient([
-      { customerPortalUrl: 'https://polar.test/portal' },
-    ])
+    const url = await customerPortalUrl('owner-id', {
+      customerSessions: { create },
+    } as never)
 
-    expect(await customerPortalUrl(owner, client)).toBe(
-      'https://polar.test/portal',
-    )
+    expect(url).toBe('https://polar.test/portal')
     expect(create).toHaveBeenCalledWith({
       externalCustomerId: 'owner-id',
-      returnUrl,
+      returnUrl: 'https://pulse.test/dashboard/billing',
     })
-    expect(list).not.toHaveBeenCalled()
-  })
-
-  it('finds an owner Polar only knows by email', async () => {
-    const { create, list, client } = fakeClient(
-      [polarError(404), { customerPortalUrl: 'https://polar.test/by-email' }],
-      [{ id: 'polar-customer' }],
-    )
-
-    expect(await customerPortalUrl(owner, client)).toBe(
-      'https://polar.test/by-email',
-    )
-    expect(list).toHaveBeenCalledWith({ email: owner.email, limit: 1 })
-    expect(create).toHaveBeenLastCalledWith({
-      customerId: 'polar-customer',
-      returnUrl,
-    })
-  })
-
-  it('fails when Polar has no customer by id or email', async () => {
-    const { client } = fakeClient([polarError(404)])
-    await expect(customerPortalUrl(owner, client)).rejects.toThrow(PolarError)
-  })
-
-  it('does not look up by email when Polar refuses the request', async () => {
-    const { list, client } = fakeClient([polarError(401)])
-    await expect(customerPortalUrl(owner, client)).rejects.toThrow(PolarError)
-    expect(list).not.toHaveBeenCalled()
   })
 })
