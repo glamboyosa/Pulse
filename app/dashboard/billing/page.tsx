@@ -20,15 +20,10 @@ const formatDate = (date: Date) =>
 const label = 'text-xs font-bold uppercase tracking-wider text-muted-foreground'
 const figure = 'font-display text-3xl font-extrabold tabular-nums md:text-4xl'
 
-export default async function BillingPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ portal?: string | Array<string> }>
-}) {
+export default async function BillingPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/login?next=/dashboard/billing')
 
-  const portalUnavailable = (await searchParams).portal === 'unavailable'
   const { purchases, usedThisMonth, usedAllTime } = await billingHistory(
     user.id,
   )
@@ -145,12 +140,6 @@ export default async function BillingPage({
                   Receipts and invoices
                 </Button>
               </form>
-            )}
-            {portalUnavailable && (
-              <p role="alert" className="font-semibold">
-                We couldn&apos;t find your receipts here. They&apos;re in the
-                receipt email sent after each purchase.
-              </p>
             )}
           </div>
         </section>

@@ -1,5 +1,4 @@
 import { Polar } from '@polar-sh/sdk'
-import { PolarError } from '@polar-sh/sdk/models/errors/polarerror.js'
 import { desc, eq, sql } from 'drizzle-orm'
 
 import type { PackId } from '@/lib/pricing'
@@ -289,37 +288,25 @@ export const billingHistory = async (userId: string) => {
   }
 }
 
-type PortalClient = Pick<Polar, 'customerSessions' | 'customers'>
+type PortalClient = Pick<Polar, 'customerSessions'>
+
+/** Where owners sign in with their purchase email and a code from Polar. */
+export const PUBLIC_PORTAL: Record<PolarEnvironment, string> = {
+  sandbox: 'https://sandbox.polar.sh/pulse-app/portal',
+  production: 'https://polar.sh/pulse-app/portal',
+}
 
 /**
- * A one-off link to Polar's customer portal, where an owner finds receipts and
- * invoices. Checkouts tag the Polar customer with the owner's id, but the
- * webhook also credits orders matched only by email (see creditPaidOrder), so
- * an owner Polar doesn't know by id is looked up by email instead.
+ * A one-off, signed-in link to Polar's customer portal, where an owner finds
+ * receipts and invoices. Polar knows the owner by the id every checkout sets.
  */
 export const customerPortalUrl = async (
-  owner: { id: string; email: string },
+  ownerId: string,
   client: PortalClient = defaultClient(polarEnvironment()),
 ): Promise<string> => {
-  const returnUrl = `${env.SERVER_URL || 'http://localhost:3000'}/dashboard/billing`
-  try {
-    const session = await client.customerSessions.create({
-      externalCustomerId: owner.id,
-      returnUrl,
-    })
-    return session.customerPortalUrl
-  } catch (error) {
-    const unknownCustomer =
-      error instanceof PolarError &&
-      (error.statusCode === 404 || error.statusCode === 422)
-    if (!unknownCustomer) throw error
-    const page = await client.customers.list({ email: owner.email, limit: 1 })
-    const customer = page.result.items.at(0)
-    if (!customer) throw error
-    const session = await client.customerSessions.create({
-      customerId: customer.id,
-      returnUrl,
-    })
-    return session.customerPortalUrl
-  }
+  const session = await client.customerSessions.create({
+    externalCustomerId: ownerId,
+    returnUrl: `${env.SERVER_URL || 'http://localhost:3000'}/dashboard/billing`,
+  })
+  return session.customerPortalUrl
 }
