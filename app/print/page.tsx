@@ -29,6 +29,7 @@ export default async function PrintPage({
       businessName={branding.businessName}
       question={branding.question}
       logoUrl={branding.logoUrl}
+      accent={branding.accent}
       spots={spots}
       initialSpot={spot && spots.some((s) => s.slug === spot) ? spot : ''}
     />

@@ -105,6 +105,37 @@ test('the owner prints table tents and stickers as an A4 PDF', async ({
     }
   })
 
+  await test.step('the accent frames the code and the owner words the line under it', async () => {
+    await db.query(`update users set accent_color = 'green' where email = $1`, [
+      email,
+    ])
+    await page.reload()
+    const firstCard = page.locator('[data-print-card]').first()
+    await expect(firstCard.locator('[data-print-qr]')).toHaveCSS(
+      'border-top-color',
+      'rgb(21, 128, 61)',
+    )
+    await expect(firstCard.locator('[data-print-prompt]')).toHaveText(
+      'Scan and tell us in a quick voice note. No app needed.',
+    )
+    await page
+      .getByLabel('Line under the QR code')
+      .fill('Scan to tell the chef how it was')
+    await expect(page.locator('[data-print-prompt]')).toHaveText(
+      Array(2).fill('Scan to tell the chef how it was'),
+    )
+    // The next table's tents, printed from its own row, say the same.
+    await page.goto('/print?spot=bar')
+    await expect(
+      page.locator('[data-print-card]').first().locator('[data-print-prompt]'),
+    ).toHaveText('Scan to tell the chef how it was')
+    // Clearing the line brings the default back rather than printing nothing.
+    await page.getByLabel('Line under the QR code').fill('  ')
+    await expect(firstCard.locator('[data-print-prompt]')).toHaveText(
+      'Scan and tell us in a quick voice note. No app needed.',
+    )
+  })
+
   await test.step('the longest question and a long name still fit every card', async () => {
     await db.query(
       `update users set feedback_question = $2, business_name = $3 where email = $1`,
@@ -115,7 +146,9 @@ test('the owner prints table tents and stickers as an A4 PDF', async ({
         'The Extraordinarily Long Named Neighbourhood Kitchen and Cocktail Bar',
       ],
     )
-    await page.reload()
+    // A spot's tents carry its name too, the tallest card there is.
+    await page.goto('/print?spot=table-4')
+    await page.getByLabel('Line under the QR code').fill('W'.repeat(80))
     for (const layout of [
       'Table tent (folds in half)',
       'Stickers, 6 per sheet',
