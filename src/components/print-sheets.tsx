@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 
 type Layout = 'tent' | 'stickers'
 
@@ -30,6 +31,20 @@ const LAYOUTS: Record<Layout, string> = {
 
 type Label = { url: string; spotName: string | null }
 
+const DEFAULT_PROMPT = 'Scan and tell us in a quick voice note. No app needed.'
+const PROMPT_MAX = 80
+// The line is kept on this device, so tents printed one table at a time, or
+// reprinted later, all say the same thing.
+const PROMPT_CHANGED = 'pulse:print-prompt'
+const subscribePrompt = (onChange: () => void) => {
+  window.addEventListener('storage', onChange)
+  window.addEventListener(PROMPT_CHANGED, onChange)
+  return () => {
+    window.removeEventListener('storage', onChange)
+    window.removeEventListener(PROMPT_CHANGED, onChange)
+  }
+}
+
 /** Question size by length, so up to 120 characters fit on a tent or sticker. */
 const questionSize = (question: string, compact: boolean) => {
   if (compact) return question.length > 60 ? 'text-[8pt]' : 'text-[11pt]'
@@ -38,18 +53,32 @@ const questionSize = (question: string, compact: boolean) => {
   return 'text-[24pt]'
 }
 
-/** One side of a tent, or one sticker: logo, question, QR, a short instruction. */
+/** The line under the QR by length, so up to PROMPT_MAX characters fit. */
+const promptSize = (prompt: string, compact: boolean) => {
+  if (compact) return prompt.length > 55 ? 'text-[6pt]' : 'text-[7pt]'
+  return prompt.length > 55 ? 'text-[10pt]' : 'text-[13pt]'
+}
+
+/**
+ * One side of a tent, or one sticker: logo, question, QR, a short
+ * instruction. The owner's accent frames the QR and the spot tag; the code
+ * itself stays black on white so every phone can scan it.
+ */
 function Card({
   label,
   businessName,
   question,
   logoUrl,
+  accent,
+  prompt,
   compact,
 }: {
   label: Label
   businessName: string
   question: string | null
   logoUrl: string | null
+  accent: string
+  prompt: string
   compact: boolean
 }) {
   const text = question ?? 'How did we do?'
@@ -78,7 +107,9 @@ function Card({
         {text}
       </p>
       <div
-        className={`shrink-0 border-[1.5mm] border-black bg-white p-[2.5mm] ${compact ? 'w-[28mm]' : 'w-[56mm]'}`}
+        data-print-qr
+        style={{ borderColor: accent }}
+        className={`shrink-0 border-[1.5mm] bg-white p-[2.5mm] ${compact ? 'w-[28mm]' : 'w-[56mm]'}`}
       >
         <QRCodeSVG
           value={label.url}
@@ -86,8 +117,11 @@ function Card({
           style={{ width: '100%', height: 'auto' }}
         />
       </div>
-      <p className={`font-bold ${compact ? 'text-[7pt]' : 'text-[13pt]'}`}>
-        Scan and tell us in a quick voice note. No app needed.
+      <p
+        data-print-prompt
+        className={`max-w-full font-bold text-balance break-words ${promptSize(prompt, compact)}`}
+      >
+        {prompt}
       </p>
       {/* For phones that won't scan: the address to type. */}
       <p
@@ -98,7 +132,8 @@ function Card({
       </p>
       {label.spotName && (
         <p
-          className={`max-w-full truncate border-[0.6mm] border-black px-[3mm] py-[0.5mm] font-bold uppercase ${compact ? 'text-[7pt]' : 'text-[10pt]'}`}
+          style={{ borderColor: accent }}
+          className={`max-w-full truncate border-[0.6mm] px-[3mm] py-[0.5mm] font-bold uppercase ${compact ? 'text-[7pt]' : 'text-[10pt]'}`}
         >
           {label.spotName}
         </p>
@@ -116,6 +151,7 @@ export function PrintSheets({
   businessName,
   question,
   logoUrl,
+  accent,
   spots,
   initialSpot,
 }: {
@@ -123,6 +159,8 @@ export function PrintSheets({
   businessName: string
   question: string | null
   logoUrl: string | null
+  /** The owner's accent colour, as a hex value. */
+  accent: string
   spots: Array<Spot>
   /** '' for the main QR code, or one spot's slug. */
   initialSpot: string
@@ -134,6 +172,17 @@ export function PrintSheets({
   )
   const [layout, setLayout] = useState<Layout>('tent')
   const [spot, setSpot] = useState(initialSpot)
+  const promptKey = `pulse:print-prompt:${code}`
+  const promptInput = useSyncExternalStore(
+    subscribePrompt,
+    () => localStorage.getItem(promptKey) ?? DEFAULT_PROMPT,
+    () => DEFAULT_PROMPT,
+  )
+  const setPromptInput = (value: string) => {
+    localStorage.setItem(promptKey, value)
+    window.dispatchEvent(new Event(PROMPT_CHANGED))
+  }
+  const prompt = promptInput.trim() || DEFAULT_PROMPT
 
   const labelFor = (s: Spot | null): Label => ({
     url: `${origin}/f/${code}${s ? `?spot=${s.slug}` : ''}`,
@@ -166,6 +215,8 @@ export function PrintSheets({
       businessName={businessName}
       question={question}
       logoUrl={logoUrl}
+      accent={accent}
+      prompt={prompt}
       compact={compact}
     />
   )
@@ -239,6 +290,24 @@ export function PrintSheets({
                 )}
               </SelectContent>
             </Select>
+          </div>
+          <div className="flex w-full flex-col gap-1">
+            <label htmlFor="print-prompt" className="font-bold">
+              Line under the QR code
+            </label>
+            <Input
+              id="print-prompt"
+              value={promptInput}
+              maxLength={PROMPT_MAX}
+              aria-describedby="print-prompt-count"
+              onChange={(event) => setPromptInput(event.target.value)}
+            />
+            <p
+              id="print-prompt-count"
+              className="text-sm font-semibold text-muted-foreground tabular-nums"
+            >
+              {promptInput.length}/{PROMPT_MAX}
+            </p>
           </div>
           <Button
             type="button"
