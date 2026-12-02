@@ -1,8 +1,10 @@
 import { Polar } from '@polar-sh/sdk'
-import { sql } from 'drizzle-orm'
+import { PolarError } from '@polar-sh/sdk/models/errors/polarerror.js'
+import { desc, eq, sql } from 'drizzle-orm'
 
 import type { PackId } from '@/lib/pricing'
 import { db } from '@/db/index'
+import { feedback, pulsePurchases } from '@/db/schema'
 import { env } from '@/env'
 import {
   CUSTOM_PULSES_MAX,
@@ -64,7 +66,7 @@ export type CheckoutUser = { id: string; email: string; name: string }
 
 type CheckoutClient = Pick<Polar, 'checkouts'>
 
-const defaultClient = (environment: PolarEnvironment): CheckoutClient => {
+const defaultClient = (environment: PolarEnvironment): Polar => {
   const accessToken = polarToken(environment)
   if (!accessToken) {
     throw new CheckoutError(`Polar ${environment} access token is not set`)
@@ -253,4 +255,71 @@ export const refundOrder = async (
   `)
 
   return { removed: result.rows[0]?.removed ?? 0 }
+}
+
+/**
+ * What the billing page shows besides the balance: every purchase, newest
+ * first, and pulses used, counted from feedback rows this calendar month (UTC)
+ * and all time. Feedback the owner deleted no longer counts.
+ */
+export const billingHistory = async (userId: string) => {
+  const [purchases, [usage]] = await Promise.all([
+    db
+      .select({
+        id: pulsePurchases.id,
+        pulses: pulsePurchases.amount,
+        priceCents: pulsePurchases.price,
+        createdAt: pulsePurchases.createdAt,
+      })
+      .from(pulsePurchases)
+      .where(eq(pulsePurchases.userId, userId))
+      .orderBy(desc(pulsePurchases.createdAt)),
+    db
+      .select({
+        thisMonth: sql<number>`count(*) filter (where ${feedback.createdAt} >= date_trunc('month', now() at time zone 'utc'))::int`,
+        allTime: sql<number>`count(*)::int`,
+      })
+      .from(feedback)
+      .where(eq(feedback.userId, userId)),
+  ])
+  return {
+    purchases,
+    usedThisMonth: usage.thisMonth,
+    usedAllTime: usage.allTime,
+  }
+}
+
+type PortalClient = Pick<Polar, 'customerSessions' | 'customers'>
+
+/**
+ * A one-off link to Polar's customer portal, where an owner finds receipts and
+ * invoices. Checkouts tag the Polar customer with the owner's id, but the
+ * webhook also credits orders matched only by email (see creditPaidOrder), so
+ * an owner Polar doesn't know by id is looked up by email instead.
+ */
+export const customerPortalUrl = async (
+  owner: { id: string; email: string },
+  client: PortalClient = defaultClient(polarEnvironment()),
+): Promise<string> => {
+  const returnUrl = `${env.SERVER_URL || 'http://localhost:3000'}/dashboard/billing`
+  try {
+    const session = await client.customerSessions.create({
+      externalCustomerId: owner.id,
+      returnUrl,
+    })
+    return session.customerPortalUrl
+  } catch (error) {
+    const unknownCustomer =
+      error instanceof PolarError &&
+      (error.statusCode === 404 || error.statusCode === 422)
+    if (!unknownCustomer) throw error
+    const page = await client.customers.list({ email: owner.email, limit: 1 })
+    const customer = page.result.items.at(0)
+    if (!customer) throw error
+    const session = await client.customerSessions.create({
+      customerId: customer.id,
+      returnUrl,
+    })
+    return session.customerPortalUrl
+  }
 }

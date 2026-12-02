@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { LogOut, Settings, Zap } from 'lucide-react'
+import { LogOut, Receipt, Settings, Zap } from 'lucide-react'
 
 import { logoutAction } from '../../app/actions/auth'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-3">
             <PulseLogo className="size-8" />
-            <span className="font-display text-2xl font-extrabold tracking-tight">
+            <span className="font-display text-2xl font-extrabold tracking-tight max-[359px]:sr-only">
               Pulse
             </span>
           </Link>
@@ -61,6 +61,13 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
                 {user.email}
               </p>
             </div>
+            <Link
+              href="/dashboard/billing"
+              aria-label="Billing"
+              className="inline-flex size-10 items-center justify-center border-2 border-foreground shadow-brutal-sm bg-background"
+            >
+              <Receipt className="size-4" />
+            </Link>
             <Link
               href="/settings"
               aria-label="Feedback page settings"
