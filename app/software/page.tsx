@@ -148,6 +148,11 @@ export default async function SoftwarePage() {
               <Button asChild size="lg">
                 <Link href={cta.href}>{cta.label}</Link>
               </Button>
+              {!user && (
+                <p className="mt-4 text-sm font-semibold text-muted-foreground">
+                  No credit card needed
+                </p>
+              )}
             </div>
 
             <div
