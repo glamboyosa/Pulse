@@ -7,8 +7,8 @@ describe('the page to return to after signing in', () => {
     expect(dashboardReturnPath('/dashboard/vouchers?code=K7PQ4X')).toBe(
       '/dashboard/vouchers?code=K7PQ4X',
     )
-    expect(dashboardReturnPath('/dashboard?tab=insights')).toBe(
-      '/dashboard?tab=insights',
+    expect(dashboardReturnPath('/dashboard/insights')).toBe(
+      '/dashboard/insights',
     )
   })
 

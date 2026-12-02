@@ -21,7 +21,7 @@ The image links to a 36-second walkthrough.
 - filters by sentiment and by spot;
 - **Branding** (`/settings`): the question on the feedback page, a logo, an accent colour, a thank-you message and a Google review link;
 - **Spots**: extra QR codes for a branch, a table or an event (`/f/<code>?spot=<slug>`), each tagging its feedback;
-- **Insights** (`/dashboard?tab=insights`): sentiment over the last 30 days against the 30 before, and themes ranked by how often they come up negative;
+- **Insights** (`/dashboard/insights`): sentiment over the last 30 days against the 30 before, and themes ranked by how often they come up negative;
 - **Weekly digest**: up to three things to fix, each with a customer quote and a count, emailed on Mondays; the owner can also rewrite this week's so far from the Insights tab (3 times a day).
 
 **Replies**: a customer can leave an email address after recording. The owner can send one reply from the feedback page; Pulse emails it from the business name and the address stays hidden from the owner unless the customer writes back. Addresses aren't verified, so replies are limited to 20 a day per business (see `src/server/replies.ts`).
