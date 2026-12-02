@@ -81,7 +81,9 @@ describe('createCheckout', () => {
     ])
     expect(args.externalCustomerId).toBe(user.id)
     expect(args.metadata).toEqual({ pulses: '25', userId: user.id })
-    expect(args.successUrl).toBe('https://pulse.test/dashboard?payment=success')
+    expect(args.successUrl).toMatch(
+      /^https:\/\/pulse\.test\/dashboard\?payment=success&after=\d+$/,
+    )
   })
 
   it('prices a custom amount on the server with an ad-hoc price', async () => {

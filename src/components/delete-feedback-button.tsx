@@ -27,8 +27,18 @@ export function DeleteFeedbackButton({ feedbackId }: { feedbackId: string }) {
       method: 'DELETE',
     }).catch(() => null)
     if (response?.ok) {
-      // The dashboard list is cached on the client; drop it so it refetches.
-      queryClient.removeQueries({ queryKey: ['feedback'] })
+      // The dashboard list lives in a client cache that can outlive the page,
+      // and the page itself may be reused from the last visit. Take the note
+      // out of the cache, so whichever the list starts from, it's gone, then
+      // refetch the rest.
+      queryClient.setQueryData<{ feedback: Array<{ id: string }> }>(
+        ['feedback'],
+        (old) =>
+          old && { feedback: old.feedback.filter((f) => f.id !== feedbackId) },
+      )
+      void queryClient.invalidateQueries({ queryKey: ['feedback'] })
+      // Push before refresh: a navigation discards a refresh queued ahead of
+      // it, which would leave the cached stats counting the deleted note.
       router.push('/dashboard')
       router.refresh()
       return

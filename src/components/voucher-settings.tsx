@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 
 import type { VoucherSettings as Settings } from '@/server/vouchers'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,7 @@ export function VoucherSettings({
   initial: Settings
   offerLimit: number
 }) {
+  const router = useRouter()
   const [values, setValues] = useState(initial)
   const [state, setState] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [error, setError] = useState<string | null>(null)
@@ -38,6 +40,9 @@ export function VoucherSettings({
     }).catch(() => null)
     if (response?.ok) {
       setState('saved')
+      // Visited pages are cached for a minute; drop them so a later visit
+      // doesn't show the old settings.
+      router.refresh()
       return
     }
     setState('idle')
