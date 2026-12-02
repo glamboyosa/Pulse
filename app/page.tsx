@@ -115,7 +115,7 @@ const FAQS = [
   },
   {
     q: 'Do I need a credit card?',
-    a: 'Not to start: your 5 free pulses need no card. When you buy more, you pay through a secure checkout, so we never see or store your card details.',
+    a: 'No. Your 5 free pulses need no credit card, and when you buy more, we never store your card.',
   },
   {
     q: 'What happens to recordings?',
@@ -249,8 +249,8 @@ export default async function HomePage() {
                 </Button>
               </div>
               <p className="mt-6 text-sm font-semibold text-muted-foreground">
-                No credit card · No app for customers · No subscription · Pulses
-                never expire
+                No credit card needed · No app for customers · No subscription ·
+                Pulses never expire
               </p>
               <p className="mt-3 text-sm font-semibold">
                 Building software?{' '}
@@ -348,7 +348,7 @@ export default async function HomePage() {
               Start with 5 free pulses, no credit card needed. One pulse is one
               piece of feedback, with transcription, translation and alerts
               included. Or choose any amount from {CUSTOM_PULSES_MIN} to{' '}
-              {CUSTOM_PULSES_MAX}.
+              {CUSTOM_PULSES_MAX}. When you buy, we never store your card.
             </p>
             <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {PACKS.map((pack) => {

@@ -75,6 +75,9 @@ export const GuidePage = ({
             <Button asChild size="lg">
               <Link href="/login">Start free: 5 pulses</Link>
             </Button>
+            <p className="mt-4 text-sm font-semibold text-muted-foreground">
+              No credit card needed
+            </p>
           </div>
           {visual}
         </div>

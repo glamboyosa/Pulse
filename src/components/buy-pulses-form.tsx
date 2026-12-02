@@ -273,6 +273,9 @@ export function BuyPulsesForm({
         >
           {isRedirecting ? 'OPENING CHECKOUT…' : 'PROCEED TO CHECKOUT'}
         </Button>
+        <p className="mt-3 text-center text-sm font-semibold text-muted-foreground">
+          We never store your card.
+        </p>
         {error && (
           <p role="alert" className="mt-3 font-bold text-destructive">
             {error}
