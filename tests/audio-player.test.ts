@@ -18,6 +18,20 @@ beforeEach(() => {
   fetchMock.mockReset()
   loadSpy.mockReset()
   vi.stubGlobal('fetch', fetchMock)
+  // jsdom has neither; the waveform reads the reduced-motion setting and
+  // watches its own size.
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }))
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  )
   Object.defineProperty(HTMLMediaElement.prototype, 'load', {
     configurable: true,
     value: loadSpy,
