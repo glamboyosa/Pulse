@@ -30,7 +30,7 @@ const FAQS = [
   },
   {
     q: 'How much does it cost?',
-    a: `New restaurants get 5 free pulses. After that, packs start at ${formatUsd(smallest.priceCents)} for ${smallest.pulses} pieces of feedback, up to ${formatUsd(largest.priceCents)} for ${largest.pulses}, or any amount up to ${CUSTOM_PULSES_MAX}. There is no subscription and pulses never expire.`,
+    a: `New restaurants get 5 free pulses, no credit card needed. After that, packs start at ${formatUsd(smallest.priceCents)} for ${smallest.pulses} pieces of feedback, up to ${formatUsd(largest.priceCents)} for ${largest.pulses}, or any amount up to ${CUSTOM_PULSES_MAX}. There is no subscription and pulses never expire.`,
   },
   {
     q: 'Can I tell which branch or table the feedback came from?',
