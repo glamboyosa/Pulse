@@ -115,7 +115,7 @@ const FAQS = [
   },
   {
     q: 'Do I need a credit card?',
-    a: 'Not to start: your 5 free pulses need no card. When you buy more, Polar takes the payment, so we never see or store your card details.',
+    a: 'Not to start: your 5 free pulses need no card. When you buy more, you pay through a secure checkout, so we never see or store your card details.',
   },
   {
     q: 'What happens to recordings?',
