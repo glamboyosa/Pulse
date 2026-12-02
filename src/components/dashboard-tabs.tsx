@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useState } from 'react'
 
 const TABS = [
   { href: '/dashboard', label: 'Feedback' },
@@ -15,9 +16,20 @@ const tabClass = (active: boolean) =>
       : 'bg-card shadow-brutal-sm hover:-translate-y-0.5 hover:shadow-brutal hover:before:translate-y-0.5'
   }`
 
-/** Feedback and Insights. The tab follows the address, so it switches on click. */
+/**
+ * Feedback and Insights. The tab follows the address, so it switches on click.
+ * Pointing at the other tab (hover or focus) prefetches its data as well as
+ * its skeleton, so the click usually lands on real content. Only on intent: a
+ * full prefetch runs the tab's queries, and most visits never open Insights.
+ */
 export const DashboardTabs = () => {
   const pathname = usePathname()
+  // Which tab to fully prefetch, for the page it was pointed at from, so
+  // landing on that tab doesn't prefetch the one just left.
+  const [intent, setIntent] = useState<{ from: string; href: string } | null>(
+    null,
+  )
+  const wanted = intent?.from === pathname ? intent.href : null
   return (
     <nav aria-label="Dashboard" className="mt-8 flex gap-3">
       {TABS.map((tab) => {
@@ -27,6 +39,13 @@ export const DashboardTabs = () => {
             key={tab.href}
             href={tab.href}
             aria-current={active ? 'page' : undefined}
+            prefetch={wanted === tab.href ? true : null}
+            onPointerEnter={() => {
+              if (!active) setIntent({ from: pathname, href: tab.href })
+            }}
+            onFocus={() => {
+              if (!active) setIntent({ from: pathname, href: tab.href })
+            }}
             className={tabClass(active)}
           >
             {tab.label}

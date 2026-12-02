@@ -225,6 +225,8 @@ test('a business signs up, a customer leaves voice feedback, the owner hears it'
     const before = await page
       .getByRole('link', { name: /^View transcript/ })
       .count()
+    const total = page.locator('dt', { hasText: /^Feedback$/ }).locator('+ dd')
+    await expect(total).toHaveText(String(before))
     await page
       .getByRole('link', { name: /^View transcript/ })
       .first()
@@ -236,6 +238,7 @@ test('a business signs up, a customer leaves voice feedback, the owner hears it'
     await expect(
       page.getByRole('link', { name: /^View transcript/ }),
     ).toHaveCount(before - 1)
+    await expect(total).toHaveText(String(before - 1))
   })
 
   await test.step('the owner exports their data, then deletes the account', async () => {

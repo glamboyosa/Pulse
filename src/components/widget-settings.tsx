@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 
 import type { WidgetSettings as Settings } from '@/server/widget'
 import { Button } from '@/components/ui/button'
@@ -24,6 +25,7 @@ export function WidgetSettings({
   initial: Settings
   appUrl: string
 }) {
+  const router = useRouter()
   const [key, setKey] = useState(initial.key)
   const [sites, setSites] = useState(initial.origins.join('\n'))
   const [saved, setSaved] = useState(false)
@@ -47,7 +49,12 @@ export function WidgetSettings({
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }).catch(() => null)
     setBusy(false)
-    if (response?.ok) return (await response.json()) as Record<string, unknown>
+    if (response?.ok) {
+      // Visited pages are cached for a minute; drop them so a later visit
+      // doesn't show the old key or sites.
+      router.refresh()
+      return (await response.json()) as Record<string, unknown>
+    }
     setError(await readError(response))
     return null
   }

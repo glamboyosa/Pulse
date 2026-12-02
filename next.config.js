@@ -35,6 +35,12 @@ const nextConfig = {
     },
   ],
   experimental: {
+    // Keep a visited dashboard tab for a minute, so switching back to it is
+    // instant instead of reloading behind a skeleton. Forms that change what
+    // the dashboard shows call router.refresh(), which clears this cache.
+    // Fully prefetched pages, such as a hovered dashboard tab, are kept for 30
+    // seconds instead of 5 minutes. This applies to every page.
+    staleTimes: { dynamic: 60, static: 30 },
     serverActions: {
       bodySizeLimit: '10mb',
     },

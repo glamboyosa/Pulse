@@ -1,5 +1,5 @@
 import { Polar } from '@polar-sh/sdk'
-import { desc, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
 
 import type { PackId } from '@/lib/pricing'
 import { db } from '@/db/index'
@@ -125,7 +125,9 @@ export const createCheckout = async (
     customerEmail: user.email,
     customerName: user.name,
     metadata: { pulses: String(pulses), userId: user.id },
-    successUrl: `${appUrl}/dashboard?payment=success`,
+    // When the checkout started, so the dashboard can wait for this purchase
+    // and not mistake an earlier one for it.
+    successUrl: `${appUrl}/dashboard?payment=success&after=${Date.now()}`,
     returnUrl: `${appUrl}/buy-pulses`,
   })
 
@@ -254,6 +256,24 @@ export const refundOrder = async (
   `)
 
   return { removed: result.rows[0]?.removed ?? 0 }
+}
+
+/**
+ * Whether the Polar webhook has recorded a purchase for this owner since
+ * `since`, the moment their checkout was created.
+ */
+export const purchasedSince = async (userId: string, since: Date) => {
+  const [row] = await db
+    .select({ id: pulsePurchases.id })
+    .from(pulsePurchases)
+    .where(
+      and(
+        eq(pulsePurchases.userId, userId),
+        gt(pulsePurchases.createdAt, since),
+      ),
+    )
+    .limit(1)
+  return row !== undefined
 }
 
 /**
