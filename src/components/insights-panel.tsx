@@ -7,6 +7,7 @@ import type { DigestContent } from '@/server/digest'
 import { NowPlaying, useThemePlaylist } from '@/components/theme-player'
 import { DigestCard } from '@/components/digest-card'
 import { Card } from '@/components/ui/card'
+import { Tooltip } from '@/components/ui/tooltip'
 
 const playButtonClass =
   'relative flex items-center gap-1.5 text-sm font-bold underline underline-offset-4 transition-transform duration-150 ease-out before:absolute before:-inset-x-2 before:-inset-y-3 active:scale-[0.96]'
@@ -16,7 +17,10 @@ const cardClass = 'p-6 border-2 border-foreground shadow-brutal bg-card'
 const percent = (part: number, whole: number) =>
   whole === 0 ? 0 : Math.round((part / whole) * 100)
 
-/** Up, down or flat against the period before. `label` is read out; omit it when nearby text already says it. */
+/**
+ * Up, down or flat against the period before. With a `label`, the arrow takes
+ * focus and shows it as a tooltip; omit it when nearby text already says it.
+ */
 const Trend = ({
   now,
   before,
@@ -29,7 +33,16 @@ const Trend = ({
   const Icon =
     now === before ? Minus : now > before ? ArrowUpRight : ArrowDownRight
   return label ? (
-    <Icon className="size-4" role="img" aria-label={label} />
+    <Tooltip content={label}>
+      <span
+        role="img"
+        aria-label={label}
+        tabIndex={0}
+        className="rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+      >
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
+    </Tooltip>
   ) : (
     <Icon className="size-4" aria-hidden="true" />
   )
@@ -144,7 +157,7 @@ export function InsightsPanel({
                         <Trend
                           now={theme.mentions}
                           before={theme.previousMentions}
-                          label={`${theme.previousMentions} the 30 days before`}
+                          label={`${theme.previousMentions} in the 30 days before`}
                         />
                       )}
                     </span>
