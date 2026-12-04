@@ -2,7 +2,7 @@
 // partners' developers and their AI assistants. /partners links to it.
 export const partnerApiMarkdown = (appUrl: string) => `# Partner API
 
-For companies that offer Pulse inside their own product, such as a restaurant POS. A partner owns many Pulse accounts (one per location), pays for their pulses from one shared pool, sets the theme their feedback pages start from, and gets feedback through webhooks and a read API.
+For software that serves restaurants, shops, hotels or events and offers Pulse to the businesses that use it. A partner owns many Pulse accounts (one per location), pays for their pulses from one shared pool, sets the theme their feedback pages start from, and gets feedback through webhooks and a read API.
 
 Base URL: \`${appUrl}/api/partner/v1\`
 

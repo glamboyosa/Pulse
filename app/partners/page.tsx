@@ -19,7 +19,7 @@ const description =
 
 export const metadata = pageMetadata({
   title,
-  description,
+  description: `For software that serves restaurants, shops, hotels or events. ${description}`,
   path: '/partners',
 })
 
@@ -32,7 +32,7 @@ const STEPS = [
   },
   {
     title: 'Sync their tables or rooms',
-    body: 'Send each table, room or till with your ID for it. Each one gets its own feedback link for a QR code.',
+    body: 'Send each table, room, counter or stand with your ID for it. Each one gets its own feedback link for a QR code.',
   },
   {
     title: 'Get every note back',
@@ -89,7 +89,7 @@ const COMPARISON = [
   },
   {
     heading: 'Pulse for platforms',
-    who: 'Businesses run on your product, like a POS or booking system, and you want to give each of them feedback.',
+    who: 'Your software serves restaurants, shops, hotels or events, and you want to give every business on it feedback.',
     how: 'Create their accounts through the API. Notes come to them and to you.',
     href: null,
     link: null,
@@ -140,7 +140,7 @@ export default async function PartnersPage() {
           <div className="mx-auto grid max-w-6xl items-center gap-16 px-4 pt-14 pb-24 md:grid-cols-[1.1fr_1fr] md:pt-20 md:pb-28">
             <div>
               <p className="mb-5 inline-block rounded-md border-2 border-foreground bg-accent px-3 py-1 text-sm font-bold">
-                For platforms
+                For software that serves restaurants, shops, hotels and events
               </p>
               <h1 className="mb-6 text-5xl leading-[0.95] font-extrabold tracking-tight md:text-7xl">
                 Give every business on your platform a voice from its guests.
@@ -180,7 +180,7 @@ export default async function PartnersPage() {
                   <span className="h-3 flex-1 rounded bg-secondary" />
                 </div>
                 <p className="text-xs font-semibold text-muted-foreground">
-                  Your POS · Powered by Pulse
+                  Your app · Powered by Pulse
                 </p>
               </div>
               <pre className="overflow-hidden rounded-lg border-2 border-foreground bg-card p-5 text-xs leading-relaxed shadow-brutal-lg">
