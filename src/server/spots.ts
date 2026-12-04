@@ -64,17 +64,39 @@ export const createSpot = async (
     )
   }
 
+  const created = await insertSpot(userId, name, null)
+  if (!created) throw new SpotError('Try a different name', 409)
+  return { id: created.id, name: created.name, slug: created.slug }
+}
+
+/**
+ * Inserts a spot with the first free slug made from its name. Returns null if
+ * the account already has a spot with this external ID.
+ */
+export const insertSpot = async (
+  userId: string,
+  name: string,
+  externalId: string | null,
+) => {
   const base = slugify(name)
   for (let n = 1; n <= 100; n++) {
     const slug = n === 1 ? base : `${base}-${n}`
     const created = (
       await db
         .insert(spots)
-        .values({ userId, name, slug })
+        .values({ userId, name, slug, externalId })
         .onConflictDoNothing()
-        .returning({ id: spots.id, name: spots.name, slug: spots.slug })
+        .returning()
     ).at(0)
     if (created) return created
+    if (externalId) {
+      const taken = await db
+        .select({ id: spots.id })
+        .from(spots)
+        .where(and(eq(spots.userId, userId), eq(spots.externalId, externalId)))
+        .limit(1)
+      if (taken.length > 0) return null
+    }
   }
   throw new SpotError('Try a different name', 409)
 }

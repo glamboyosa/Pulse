@@ -12,6 +12,8 @@ import {
   weeklyDigests,
 } from '@/db/schema'
 import { deleteAudio as deleteObject } from '@/lib/storage/r2'
+import { accountPartner, emitFeedbackDeleted } from '@/server/partner-events'
+import { emit, pruneDeliveries } from '@/server/webhooks'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** Recordings are kept a year; transcripts and analysis stay after that. */
@@ -41,6 +43,8 @@ export const deleteFeedback = async (ownerId: string, feedbackId: string) => {
   const row = deleted.at(0)
   if (!row) return false
   if (row.audioKey) await deleteObjects([row.audioKey])
+  const account = await accountPartner(ownerId)
+  if (account) await emitFeedbackDeleted(account, [feedbackId])
   return true
 }
 
@@ -145,16 +149,26 @@ export const exportAccount = async (ownerId: string) => {
  * keeps its own receipts for any purchases.
  */
 export const deleteAccount = async (ownerId: string) => {
-  const files = await db.transaction(async (tx) => {
+  const deleted = await db.transaction(async (tx) => {
     const owner = (
       await tx
-        .select({ email: users.email, logoKey: users.logoKey })
+        .select({
+          email: users.email,
+          logoKey: users.logoKey,
+          partnerId: users.partnerId,
+          partnerExternalId: users.partnerExternalId,
+        })
         .from(users)
         .where(eq(users.id, ownerId))
         .for('update')
     ).at(0)
     // Already deleted, e.g. the same form submitted from two tabs.
-    if (!owner) return []
+    if (!owner) return null
+    // Logged webhook payloads hold transcripts, so they go with the notes.
+    await tx.execute(sql`
+      delete from webhook_deliveries
+      where feedback_id in (select id from feedback where user_id = ${ownerId})
+    `)
     const recordings = await tx
       .delete(feedback)
       .where(eq(feedback.userId, ownerId))
@@ -168,12 +182,26 @@ export const deleteAccount = async (ownerId: string) => {
       .delete(rateLimits)
       .where(eq(rateLimits.key, `otp:email:${owner.email}`))
     await tx.delete(users).where(eq(users.id, ownerId))
-    return [
-      ...recordings.flatMap((r) => (r.audioKey ? [r.audioKey] : [])),
-      ...(owner.logoKey ? [owner.logoKey] : []),
-    ]
+    return {
+      owner,
+      files: [
+        ...recordings.flatMap((r) => (r.audioKey ? [r.audioKey] : [])),
+        ...(owner.logoKey ? [owner.logoKey] : []),
+      ],
+    }
   })
-  await deleteObjects(files)
+  if (!deleted) return
+  await deleteObjects(deleted.files)
+  if (deleted.owner.partnerId) {
+    await emit(
+      deleted.owner.partnerId,
+      'account.deleted',
+      {
+        account: { id: ownerId, external_id: deleted.owner.partnerExternalId },
+      },
+      { background: true },
+    )
+  }
 }
 
 /**
@@ -242,5 +270,6 @@ export const applyRetention = async (
     audioDeleted,
     contactsForgotten: forgotten.length,
     limitsCleared: limitsCleared.length,
+    webhookLogsDeleted: await pruneDeliveries(now),
   }
 }

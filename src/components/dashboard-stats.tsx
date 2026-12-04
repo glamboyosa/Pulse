@@ -5,6 +5,8 @@ interface DashboardStatsProps {
   totalFeedback: number
   avgDuration: number // in seconds
   thisWeekCount: number
+  /** For a partner's account: the partner whose pool its pulses come from. */
+  partnerName: string | null
 }
 
 const LOW_PULSES = 4
@@ -20,8 +22,9 @@ export function DashboardStats({
   totalFeedback,
   avgDuration,
   thisWeekCount,
+  partnerName,
 }: DashboardStatsProps) {
-  const low = pulsesRemaining <= LOW_PULSES
+  const low = !partnerName && pulsesRemaining <= LOW_PULSES
   const cell = 'flex flex-col gap-0.5 p-4 md:p-5'
   const label =
     'text-xs font-bold uppercase tracking-wider text-muted-foreground'
@@ -37,15 +40,26 @@ export function DashboardStats({
           {thisWeekCount > 0 ? `+${thisWeekCount} this week` : 'None this week'}
         </dd>
       </div>
-      <div className={`${cell} ${low ? 'bg-accent' : ''}`}>
-        <dt className={label}>Pulses left</dt>
-        <dd className={value}>{pulsesRemaining}</dd>
-        <dd className={note}>
-          <Link href="/buy-pulses" className="underline underline-offset-2">
-            {low ? 'Top up now' : 'Buy more'}
-          </Link>
-        </dd>
-      </div>
+      {partnerName ? (
+        <div className={cell}>
+          <dt className={label}>Pulses</dt>
+          {/* A word, not a figure: smaller on phones so it fits a third of the row. */}
+          <dd className="font-display text-xl font-extrabold md:text-4xl">
+            Included
+          </dd>
+          <dd className={note}>with {partnerName}</dd>
+        </div>
+      ) : (
+        <div className={`${cell} ${low ? 'bg-accent' : ''}`}>
+          <dt className={label}>Pulses left</dt>
+          <dd className={value}>{pulsesRemaining}</dd>
+          <dd className={note}>
+            <Link href="/buy-pulses" className="underline underline-offset-2">
+              {low ? 'Top up now' : 'Buy more'}
+            </Link>
+          </dd>
+        </div>
+      )}
       <div className={cell}>
         <dt className={label}>Avg. length</dt>
         <dd className={value}>{formatDuration(avgDuration)}</dd>

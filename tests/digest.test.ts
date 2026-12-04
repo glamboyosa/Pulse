@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBusiness, resetDatabase } from './support/db'
 import { db } from '@/db/index'
-import { feedback, weeklyDigests } from '@/db/schema'
+import { feedback, users, weeklyDigests } from '@/db/schema'
 import {
   latestDigest,
   refreshDigest,
@@ -70,6 +70,21 @@ describe('weekStartOf', () => {
 })
 
 describe('sendWeeklyDigests', () => {
+  it('sends nothing to an owner who turned emails off', async () => {
+    const owner = await withFeedback(3)
+    await db
+      .update(users)
+      .set({ emailAlerts: false })
+      .where(eq(users.id, owner.id))
+
+    expect(await sendWeeklyDigests(monday)).toEqual({
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+    })
+    expect(email.send).not.toHaveBeenCalled()
+  })
+
   it('emails owners with enough feedback once, however often it runs', async () => {
     const owner = await withFeedback(3)
     await withFeedback(1)

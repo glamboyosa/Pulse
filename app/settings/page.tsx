@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
+import { eq } from 'drizzle-orm'
 import { ArrowLeft } from 'lucide-react'
 
 import { getSession } from '../../lib/session'
@@ -8,6 +9,8 @@ import { BrandingForm } from '@/components/branding-form'
 import { SummaryLanguageSettings } from '@/components/summary-language-settings'
 import { VoucherSettings } from '@/components/voucher-settings'
 import { WidgetSettings } from '@/components/widget-settings'
+import { db } from '@/db/index'
+import { partners } from '@/db/schema'
 import { getUserById } from '@/lib/auth-helpers'
 import { logoPathFor } from '@/server/branding'
 import { VOUCHER_LIMITS, voucherSettingsFromUser } from '@/server/vouchers'
@@ -22,6 +25,16 @@ export default async function SettingsPage() {
   if (!user) redirect('/login')
 
   const businessName = user.businessName || user.email.split('@')[0] || 'User'
+  // A partner's account shows the partner's accent until the owner picks one,
+  // so saving another field doesn't replace it with black.
+  const partnerAccent = user.partnerId
+    ? (
+        await db
+          .select({ accent: partners.defaultAccent })
+          .from(partners)
+          .where(eq(partners.id, user.partnerId))
+      ).at(0)?.accent
+    : null
 
   return (
     <main id="main" className="min-h-screen bg-secondary p-4 md:p-8">
@@ -44,7 +57,7 @@ export default async function SettingsPage() {
           feedbackUrl={`/f/${user.uniqueCode ?? ''}`}
           initial={{
             feedbackQuestion: user.feedbackQuestion ?? '',
-            accentColor: user.accentColor ?? 'black',
+            accentColor: user.accentColor ?? partnerAccent ?? 'black',
             googleReviewUrl: user.googleReviewUrl ?? '',
             thankYouMessage: user.thankYouMessage ?? '',
           }}

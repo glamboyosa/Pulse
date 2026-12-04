@@ -213,7 +213,7 @@ export const sendWeeklyDigests = async (
   }>(sql`
     select u.id, u.email, coalesce(u.business_name, split_part(u.email, '@', 1)) as name
     from users u
-    where (
+    where u.email_alerts and (
       select count(*) from feedback f
       where f.user_id = u.id and f.status = 'ready'
         and f.created_at >= ${from.toISOString()} and f.created_at < ${to.toISOString()}

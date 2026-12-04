@@ -14,6 +14,7 @@ interface DashboardHeaderProps {
     email: string
     businessName: string | null
     pulsesRemaining?: number
+    partnerName?: string | null
   }
 }
 
@@ -36,30 +37,32 @@ export function DashboardHeader({ user }: DashboardHeaderProps) {
             </span>
           </Link>
           <div className="flex items-center gap-2 sm:gap-4">
-            <Tooltip content="Buy more pulses">
-              <Button
-                asChild
-                variant="outline"
-                className="font-bold border-2 border-foreground shadow-brutal-sm bg-accent hover:bg-accent/80"
-              >
-                <Link href="/buy-pulses">
-                  <Zap className="w-4 h-4 mr-2" fill="currentColor" />
-                  <span className="hidden sm:inline">
-                    {isLowPulse
-                      ? `Buy More (${pulsesRemaining} left)`
-                      : `${pulsesRemaining} Pulses`}
-                  </span>
-                  <span className="sm:hidden">
-                    {isLowPulse ? 'Buy' : pulsesRemaining}
-                    <span className="sr-only">
+            {!user.partnerName && (
+              <Tooltip content="Buy more pulses">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="font-bold border-2 border-foreground shadow-brutal-sm bg-accent hover:bg-accent/80"
+                >
+                  <Link href="/buy-pulses">
+                    <Zap className="w-4 h-4 mr-2" fill="currentColor" />
+                    <span className="hidden sm:inline">
                       {isLowPulse
-                        ? ` more (${pulsesRemaining} left)`
-                        : ' pulses'}
+                        ? `Buy More (${pulsesRemaining} left)`
+                        : `${pulsesRemaining} Pulses`}
                     </span>
-                  </span>
-                </Link>
-              </Button>
-            </Tooltip>
+                    <span className="sm:hidden">
+                      {isLowPulse ? 'Buy' : pulsesRemaining}
+                      <span className="sr-only">
+                        {isLowPulse
+                          ? ` more (${pulsesRemaining} left)`
+                          : ' pulses'}
+                      </span>
+                    </span>
+                  </Link>
+                </Button>
+              </Tooltip>
+            )}
             <div className="hidden md:block text-right">
               <p className="font-bold">{user.name}</p>
               <p className="text-sm font-medium text-muted-foreground">
