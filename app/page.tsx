@@ -265,7 +265,7 @@ export default async function HomePage() {
                 </Link>
               </p>
               <p className="mt-1 text-sm font-semibold">
-                Run a POS or booking platform?{' '}
+                Software for restaurants, shops or hotels?{' '}
                 <Link href="/partners" className="underline underline-offset-4">
                   Offer Pulse to your customers
                 </Link>
