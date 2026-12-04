@@ -210,6 +210,12 @@ export default async function HomePage() {
             >
               For software
             </Link>
+            <Link
+              href="/partners"
+              className="hidden font-semibold hover:underline lg:inline"
+            >
+              For platforms
+            </Link>
             {!user && (
               <Link
                 href="/login"
@@ -256,6 +262,12 @@ export default async function HomePage() {
                 Building software?{' '}
                 <Link href="/software" className="underline underline-offset-4">
                   Add a voice feedback button to your app
+                </Link>
+              </p>
+              <p className="mt-1 text-sm font-semibold">
+                Run a POS or booking platform?{' '}
+                <Link href="/partners" className="underline underline-offset-4">
+                  Offer Pulse to your customers
                 </Link>
               </p>
             </div>
