@@ -302,6 +302,9 @@ export default async function SoftwarePage() {
             <Link href="/" className="hover:underline">
               For restaurants and shops
             </Link>
+            <Link href="/partners" className="hover:underline">
+              For platforms
+            </Link>
             <Link href="/docs/widget" className="hover:underline">
               Widget guide
             </Link>

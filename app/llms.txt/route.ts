@@ -12,6 +12,8 @@ Agents adding the feedback widget to a website or React Native app for a user sh
 
 - [Pulse for restaurants](${appUrl}/restaurants): QR code voice feedback on every table, in their own language
 - [Pulse for software](${appUrl}/software): a voice feedback button for websites and React Native apps
+- [Pulse for platforms](${appUrl}/partners): offer Pulse to every business on your platform, with a partner API, webhooks and a shared pulse pool
+- [Partner API reference](${appUrl}/docs/partners.md): accounts, spots, feedback, webhooks and billing, as Markdown
 - [Pulse vs Google reviews](${appUrl}/compare/google-reviews): private feedback to improve vs public reviews to be found, and how they work together
 
 ## Docs
