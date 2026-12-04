@@ -9,7 +9,7 @@ import { createSession, deleteSession, getSession } from '../../lib/session'
 import { db } from '@/db/index'
 import { env } from '@/env'
 import { sendSignupAlert } from '@/lib/email/signup-alert'
-import { otpCodes, users } from '@/db/schema'
+import { otpCodes, partners, users } from '@/db/schema'
 import { OTP_MAX_ATTEMPTS } from '@/lib/otp'
 import { getUserById } from '@/lib/auth-helpers'
 import { dashboardReturnPath } from '@/lib/return-path'
@@ -197,6 +197,16 @@ export async function getCurrentUser() {
     return null
   }
 
+  // A partner's account gets its pulses from the partner, not from buying.
+  const partner = user.partnerId
+    ? (
+        await db
+          .select({ name: partners.name })
+          .from(partners)
+          .where(eq(partners.id, user.partnerId))
+      ).at(0)
+    : undefined
+
   return {
     id: user.id,
     email: user.email,
@@ -207,5 +217,6 @@ export async function getCurrentUser() {
     isVerified: user.isVerified,
     pulsesRemaining: Math.max(0, user.pulsesRemaining),
     freePulsesWithheld: user.freePulsesWithheld,
+    partnerName: partner?.name ?? null,
   }
 }

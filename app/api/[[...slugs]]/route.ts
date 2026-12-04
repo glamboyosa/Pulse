@@ -5,7 +5,7 @@ import { after } from 'next/server'
 
 import type { ResendEmailReceivedData } from '@/types/resend'
 import { db } from '@/db/index'
-import { feedback, otpCodes, users } from '@/db/schema'
+import { feedback, otpCodes, partners, users } from '@/db/schema'
 import { env } from '@/env'
 import { sendOTPEmail } from '@/lib/email'
 import { OTP_TTL_MS, generateOTP } from '@/lib/otp'
@@ -217,18 +217,22 @@ const app = new Elysia({ prefix: '/api' })
           id: users.id,
           name: users.businessName,
           pulsesRemaining: users.pulsesRemaining,
+          partnerPulses: partners.pulsesRemaining,
           voucherEnabled: users.voucherEnabled,
           voucherOffer: users.voucherOffer,
           voucherMonthlyCap: users.voucherMonthlyCap,
         })
         .from(users)
+        .leftJoin(partners, eq(partners.id, users.partnerId))
         .where(eq(users.uniqueCode, params.code))
         .limit(1)
     ).at(0)
     if (!business) return json(404, { error: 'Business not found' })
     return {
       name: business.name,
-      accepting: business.pulsesRemaining > 0,
+      // A partner's account also draws on the partner's pool; see claimPulse.
+      accepting:
+        business.pulsesRemaining > 0 || (business.partnerPulses ?? 0) > 0,
       offer: await publicOffer(business),
     }
   })
@@ -371,6 +375,10 @@ const app = new Elysia({ prefix: '/api' })
     async ({ body, request }) => {
       const user = await getUserFromSession(request)
       if (!user) return json(401, { error: 'Unauthorized' })
+      // Their pulses come from the partner, which is billed separately.
+      if (user.partnerId) {
+        return json(403, { error: 'Your pulses are provided by your partner' })
+      }
 
       const { url } = await createCheckout(
         {

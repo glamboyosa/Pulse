@@ -41,11 +41,15 @@ export default async function BillingPage() {
         <h1 className="mb-8 text-4xl font-black md:text-5xl">Billing</h1>
 
         <Card className="gap-5 border-2 border-foreground bg-card p-6 shadow-brutal">
-          <dl className="grid grid-cols-3 gap-4">
-            <div className="flex flex-col justify-between gap-1">
-              <dt className={label}>Pulses left</dt>
-              <dd className={figure}>{user.pulsesRemaining}</dd>
-            </div>
+          <dl
+            className={`grid gap-4 ${user.partnerName ? 'grid-cols-2' : 'grid-cols-3'}`}
+          >
+            {!user.partnerName && (
+              <div className="flex flex-col justify-between gap-1">
+                <dt className={label}>Pulses left</dt>
+                <dd className={figure}>{user.pulsesRemaining}</dd>
+              </div>
+            )}
             <div className="flex flex-col justify-between gap-1">
               <dt className={label}>Used this month</dt>
               <dd className={figure}>{usedThisMonth}</dd>
@@ -70,79 +74,89 @@ export default async function BillingPage() {
               .
             </p>
           )}
-          <Button
-            asChild
-            variant="accent"
-            size="lg"
-            className="w-full sm:w-auto sm:self-start"
-          >
-            <Link href="/buy-pulses">
-              <Zap className="size-4" fill="currentColor" />
-              Buy more pulses
-            </Link>
-          </Button>
-        </Card>
-
-        <section aria-labelledby="purchases" className="mt-10">
-          <h2 id="purchases" className="mb-4 text-xl font-black uppercase">
-            Purchases
-          </h2>
-          {purchases.length === 0 ? (
-            <p className="rounded-lg border-2 border-foreground bg-card p-4 font-semibold">
-              No purchases yet.
+          {user.partnerName ? (
+            <p className="font-semibold">
+              Your pulses come with {user.partnerName}.
             </p>
           ) : (
-            <div className="overflow-hidden rounded-lg border-2 border-foreground bg-card shadow-brutal">
-              <table className="w-full text-left text-sm md:text-base">
-                <thead className="border-b-2 border-foreground">
-                  <tr>
-                    <th scope="col" className={`p-3 md:px-4 ${label}`}>
-                      Date
-                    </th>
-                    <th scope="col" className={`p-3 md:px-4 ${label}`}>
-                      Pulses
-                    </th>
-                    <th scope="col" className={`p-3 md:px-4 ${label}`}>
-                      Price
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y-2 divide-foreground/15 font-semibold tabular-nums">
-                  {purchases.map((purchase) => (
-                    <tr key={purchase.id}>
-                      <td className="p-3 md:px-4">
-                        {formatDate(purchase.createdAt)}
-                      </td>
-                      <td className="p-3 md:px-4">{purchase.pulses}</td>
-                      <td className="p-3 md:px-4">
-                        {formatUsd(purchase.priceCents)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Button
+              asChild
+              variant="accent"
+              size="lg"
+              className="w-full sm:w-auto sm:self-start"
+            >
+              <Link href="/buy-pulses">
+                <Zap className="size-4" fill="currentColor" />
+                Buy more pulses
+              </Link>
+            </Button>
           )}
-        </section>
+        </Card>
 
-        <section aria-labelledby="payment" className="mt-10">
-          <h2 id="payment" className="mb-4 text-xl font-black uppercase">
-            Payment
-          </h2>
-          <div className="space-y-4 rounded-lg border-2 border-foreground bg-card p-4 md:p-6">
-            <p className="font-semibold">
-              Payment goes through a secure checkout, so we never see or store
-              your card details.
-            </p>
-            {purchases.length > 0 && (
-              <form action={openCustomerPortalAction}>
-                <Button type="submit" variant="outline">
-                  Receipts and invoices
-                </Button>
-              </form>
-            )}
-          </div>
-        </section>
+        {!(user.partnerName && purchases.length === 0) && (
+          <>
+            <section aria-labelledby="purchases" className="mt-10">
+              <h2 id="purchases" className="mb-4 text-xl font-black uppercase">
+                Purchases
+              </h2>
+              {purchases.length === 0 ? (
+                <p className="rounded-lg border-2 border-foreground bg-card p-4 font-semibold">
+                  No purchases yet.
+                </p>
+              ) : (
+                <div className="overflow-hidden rounded-lg border-2 border-foreground bg-card shadow-brutal">
+                  <table className="w-full text-left text-sm md:text-base">
+                    <thead className="border-b-2 border-foreground">
+                      <tr>
+                        <th scope="col" className={`p-3 md:px-4 ${label}`}>
+                          Date
+                        </th>
+                        <th scope="col" className={`p-3 md:px-4 ${label}`}>
+                          Pulses
+                        </th>
+                        <th scope="col" className={`p-3 md:px-4 ${label}`}>
+                          Price
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y-2 divide-foreground/15 font-semibold tabular-nums">
+                      {purchases.map((purchase) => (
+                        <tr key={purchase.id}>
+                          <td className="p-3 md:px-4">
+                            {formatDate(purchase.createdAt)}
+                          </td>
+                          <td className="p-3 md:px-4">{purchase.pulses}</td>
+                          <td className="p-3 md:px-4">
+                            {formatUsd(purchase.priceCents)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section aria-labelledby="payment" className="mt-10">
+              <h2 id="payment" className="mb-4 text-xl font-black uppercase">
+                Payment
+              </h2>
+              <div className="space-y-4 rounded-lg border-2 border-foreground bg-card p-4 md:p-6">
+                <p className="font-semibold">
+                  Payment goes through a secure checkout, so we never see or
+                  store your card details.
+                </p>
+                {purchases.length > 0 && (
+                  <form action={openCustomerPortalAction}>
+                    <Button type="submit" variant="outline">
+                      Receipts and invoices
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </main>
   )

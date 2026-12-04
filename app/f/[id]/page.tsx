@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation'
 
 import { FeedbackForm } from '@/components/feedback-form'
-import { PulseLogo } from '@/components/pulse-logo'
+import { PageBadge } from '@/components/page-badge'
 import { brandingFor } from '@/server/branding'
 import { findSpot } from '@/server/spots'
 
@@ -68,13 +68,11 @@ export default async function FeedbackPage({
           googleReviewUrl={branding.googleReviewUrl}
         />
       </div>
-      <a
-        href="https://www.pulseapp.click"
+      <PageBadge
+        badge={branding.badge}
         className="mt-10 inline-flex items-center gap-2 text-sm font-bold text-muted-foreground"
-      >
-        <PulseLogo className="size-5" />
-        Powered by Pulse
-      </a>
+        logoClassName="size-5"
+      />
     </main>
   )
 }

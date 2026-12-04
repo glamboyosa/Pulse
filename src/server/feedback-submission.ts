@@ -10,6 +10,10 @@ import { sendFeedbackReceivedEmail } from '@/lib/email/feedback-received'
 import { sendLowPulseEmail } from '@/lib/email/low-pulse'
 import { findSpot } from '@/server/spots'
 import {
+  emitFeedbackEvent,
+  notifyPartnerBalance,
+} from '@/server/partner-events'
+import {
   AUDIO_KEY_PREFIX,
   deleteAudio,
   downloadAudio,
@@ -52,14 +56,15 @@ type Business = {
   id: string
   email: string
   businessName: string | null
+  /** What is left in the pool the pulse came from. */
   pulsesRemaining: number
+  /** Set when the pulse came from a partner's pool rather than the account's. */
+  partnerId: string | null
+  /** The usage month ('YYYY-MM', UTC) a pooled pulse was counted in. */
+  poolMonth: string | null
 }
 
-/**
- * Takes one pulse from the business, or returns null if it has none left. One
- * statement, so two submissions can't both spend the last pulse.
- */
-export const claimPulse = async (code: string): Promise<Business | null> => {
+const claimOwnPulse = async (code: string): Promise<Business | null> => {
   const result = await db.execute<{
     id: string
     email: string
@@ -77,15 +82,81 @@ export const claimPulse = async (code: string): Promise<Business | null> => {
         email: row.email,
         businessName: row.business_name,
         pulsesRemaining: row.pulses_remaining,
+        partnerId: null,
+        poolMonth: null,
       }
     : null
 }
 
-const returnPulse = (userId: string) =>
-  db.execute(sql`
-    update users set pulses_remaining = pulses_remaining + 1, updated_at = now()
-    where id = ${userId}
+const claimPartnerPulse = async (code: string): Promise<Business | null> => {
+  const result = await db.execute<{
+    id: string
+    email: string
+    business_name: string | null
+    partner_id: string
+    pulses_remaining: number
+    month: string
+  }>(sql`
+    with month as (
+      select to_char(now() at time zone 'utc', 'YYYY-MM') as month
+    ), draw as (
+      update partners set pulses_remaining = partners.pulses_remaining - 1, updated_at = now()
+      from users
+      where users.unique_code = ${code} and users.partner_id = partners.id
+        and partners.pulses_remaining > 0
+      returning users.id, users.email, users.business_name, users.partner_external_id,
+        partners.id as partner_id, partners.pulses_remaining
+    ), usage as (
+      insert into partner_pulse_usage
+        (partner_id, account_id, account_external_id, account_name, month, pulses)
+      select partner_id, id, partner_external_id, business_name, month.month, 1
+      from draw, month
+      on conflict (partner_id, month, account_id) do update set
+        pulses = partner_pulse_usage.pulses + 1,
+        account_external_id = excluded.account_external_id,
+        account_name = excluded.account_name
+    )
+    select id, email, business_name, partner_id, pulses_remaining, month.month
+    from draw, month
   `)
+  const row = result.rows.at(0)
+  return row
+    ? {
+        id: row.id,
+        email: row.email,
+        businessName: row.business_name,
+        pulsesRemaining: row.pulses_remaining,
+        partnerId: row.partner_id,
+        poolMonth: row.month,
+      }
+    : null
+}
+
+/**
+ * Takes one pulse for the business, or returns null if there is none. The
+ * account's own balance goes first, exactly as for any account; only an
+ * account a partner owns then draws on the partner's pool. Each draw is one
+ * statement, so two submissions can't both spend the last pulse.
+ */
+export const claimPulse = async (code: string): Promise<Business | null> =>
+  (await claimOwnPulse(code)) ?? (await claimPartnerPulse(code))
+
+/** Gives back a pulse to the pool it came from, when storing the note failed. */
+const returnPulse = (business: Business) =>
+  business.partnerId
+    ? db.execute(sql`
+        with pool as (
+          update partners set pulses_remaining = pulses_remaining + 1, updated_at = now()
+          where id = ${business.partnerId}
+        )
+        update partner_pulse_usage set pulses = greatest(pulses - 1, 0)
+        where partner_id = ${business.partnerId} and account_id = ${business.id}
+          and month = ${business.poolMonth}
+      `)
+    : db.execute(sql`
+        update users set pulses_remaining = pulses_remaining + 1, updated_at = now()
+        where id = ${business.id}
+      `)
 
 export type SubmissionInput = {
   code: string
@@ -141,6 +212,7 @@ export const submitTypedFeedback = async (input: {
       id: feedbackId,
       userId: business.id,
       spotId: spot?.id ?? null,
+      partnerId: business.partnerId,
       customerName: input.customerName,
       contactEmail: input.contactEmail ?? null,
       source: 'text',
@@ -149,7 +221,7 @@ export const submitTypedFeedback = async (input: {
       status: 'processing',
     })
   } catch (error) {
-    await returnPulse(business.id)
+    await returnPulse(business)
     throw error
   }
   return { feedbackId, business }
@@ -190,6 +262,7 @@ export const submitFeedback = async (
       id: feedbackId,
       userId: business.id,
       spotId: spot?.id ?? null,
+      partnerId: business.partnerId,
       customerName: input.customerName,
       contactEmail: input.contactEmail ?? null,
       ...widgetFields(input.widget),
@@ -201,7 +274,7 @@ export const submitFeedback = async (
       status: 'processing',
     })
   } catch (error) {
-    await returnPulse(business.id)
+    await returnPulse(business)
     await deleteAudio(audioKey).catch(() => undefined)
     throw error
   }
@@ -308,25 +381,37 @@ export const processFeedback = async (
   if (!saved) return
 
   const ownerName = business.businessName || business.email.split('@')[0]
-  await sendFeedbackReceivedEmail({
-    to: business.email,
-    businessName: ownerName,
-    feedbackId,
-    customerName: saved.customerName,
-    duration: saved.duration,
-    typed: saved.source === 'text',
-    sentiment: saved.sentiment,
-    transcript: saved.translation ?? saved.transcript,
-    summary: saved.summary,
-    language: saved.translation ? saved.language : null,
-  }).catch((error) =>
-    console.error('[feedback] notification email failed', {
+  const owner = await db
+    .select({ emailAlerts: users.emailAlerts, partnerId: users.partnerId })
+    .from(users)
+    .where(eq(users.id, business.id))
+  if (owner.at(0)?.emailAlerts)
+    await sendFeedbackReceivedEmail({
+      to: business.email,
+      businessName: ownerName,
       feedbackId,
-      error,
-    }),
-  )
+      customerName: saved.customerName,
+      duration: saved.duration,
+      typed: saved.source === 'text',
+      sentiment: saved.sentiment,
+      transcript: saved.translation ?? saved.transcript,
+      summary: saved.summary,
+      language: saved.translation ? saved.language : null,
+    }).catch((error) =>
+      console.error('[feedback] notification email failed', {
+        feedbackId,
+        error,
+      }),
+    )
 
-  if (LOW_BALANCE_THRESHOLDS.has(business.pulsesRemaining)) {
+  if (business.partnerId) {
+    await notifyPartnerBalance(business.partnerId, business.pulsesRemaining)
+  } else if (
+    // A partner's account spending pulses it bought before joining falls
+    // back to the partner's pool, so its owner has nothing to buy.
+    !owner.at(0)?.partnerId &&
+    LOW_BALANCE_THRESHOLDS.has(business.pulsesRemaining)
+  ) {
     await sendLowPulseEmail({
       to: business.email,
       userName: ownerName,
@@ -335,6 +420,8 @@ export const processFeedback = async (
       console.error('[feedback] low balance email failed', { error }),
     )
   }
+
+  await emitFeedbackEvent('feedback.created', feedbackId)
 }
 
 export const MAX_ANALYSIS_RETRIES = 3
@@ -373,12 +460,13 @@ export const retryAnalysis = async (feedbackId: string): Promise<void> => {
   if (!claim) return
 
   try {
-    await analyseFeedback(
+    const saved = await analyseFeedback(
       feedbackId,
       claim.audio_key
         ? { audio: await downloadAudio(claim.audio_key) }
         : { typed: true },
     )
+    if (saved) await emitFeedbackEvent('feedback.updated', feedbackId)
   } catch (error) {
     console.error('[feedback] retry failed', { feedbackId, error })
     await db

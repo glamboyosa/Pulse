@@ -51,6 +51,7 @@ export default async function DashboardLayout({
         )}
         <DashboardStats
           pulsesRemaining={user.pulsesRemaining || 0}
+          partnerName={user.partnerName}
           totalFeedback={stats.totalFeedback}
           avgDuration={stats.avgDuration}
           thisWeekCount={stats.thisWeekCount}

@@ -12,6 +12,7 @@ export default async function BuyPulsesPage() {
   if (!user) {
     redirect('/login')
   }
+  if (user.partnerName) redirect('/dashboard/billing')
 
   return (
     <main id="main" className="min-h-screen bg-background p-6">

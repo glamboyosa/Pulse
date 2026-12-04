@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 
 import { AppCloseButton } from '@/components/app-close-button'
 import { FeedbackForm } from '@/components/feedback-form'
-import { PulseLogo } from '@/components/pulse-logo'
+import { PageBadge } from '@/components/page-badge'
 import { ReportHeight } from '@/components/report-height'
 import { brandingFor } from '@/server/branding'
 import { widgetByKey } from '@/server/widget'
@@ -51,15 +51,12 @@ export default async function EmbedPage({
           googleReviewUrl={null}
           widget={{ key }}
         />
-        <a
-          href="https://www.pulseapp.click"
-          target="_blank"
-          rel="noreferrer"
+        <PageBadge
+          badge={branding.badge}
           className="mt-4 flex items-center justify-center gap-2 text-xs font-bold text-muted-foreground"
-        >
-          <PulseLogo className="size-4" />
-          Powered by Pulse
-        </a>
+          logoClassName="size-4"
+          newTab
+        />
       </ReportHeight>
     </main>
   )

@@ -1,8 +1,9 @@
 import { eq } from 'drizzle-orm'
 
 import type { Accent } from '@/lib/branding-options'
+import type { BadgeMode } from '@/db/schema'
 import { db } from '@/db/index'
-import { users } from '@/db/schema'
+import { partners, users } from '@/db/schema'
 import {
   AUDIO_KEY_PREFIX,
   deleteAudio as deleteObject,
@@ -46,6 +47,22 @@ export type Branding = {
   logoUrl: string | null
   googleReviewUrl: string | null
   thankYouMessage: string | null
+  badge: Badge
+}
+
+/** The page footer. A partner's deal can change it; see partners.badgeMode. */
+export type Badge = {
+  mode: BadgeMode
+  label: string | null
+  url: string | null
+  privacyUrl: string | null
+}
+
+const PULSE_BADGE: Badge = {
+  mode: 'pulse',
+  label: null,
+  url: null,
+  privacyUrl: null,
 }
 
 const clean = (value: string, max: number, label: string) => {
@@ -75,10 +92,64 @@ const reviewUrl = (value: string) => {
   return url.toString()
 }
 
+export type BrandingPatch = { [K in keyof BrandingInput]?: string | null }
+
+/**
+ * Checks a partial branding change from the partner API. A field set to null
+ * clears the account's own value, so the partner's default shows instead.
+ */
+export const brandingChanges = (input: BrandingPatch) => {
+  const changes: BrandingPatch = {}
+  if (input.feedbackQuestion !== undefined) {
+    changes.feedbackQuestion = clean(
+      input.feedbackQuestion ?? '',
+      LIMITS.question,
+      'The question',
+    )
+  }
+  if (input.accentColor !== undefined) {
+    changes.accentColor = accentOrNull(input.accentColor)
+  }
+  if (input.googleReviewUrl !== undefined) {
+    changes.googleReviewUrl = reviewUrl(input.googleReviewUrl ?? '')
+  }
+  if (input.thankYouMessage !== undefined) {
+    changes.thankYouMessage = clean(
+      input.thankYouMessage ?? '',
+      LIMITS.thankYou,
+      'The thank-you message',
+    )
+  }
+  return changes
+}
+
+/** An accent name from ACCENTS, or null (none set). */
+export const accentOrNull = (value: string | null) => {
+  if (value === null || value === '') return null
+  if (!Object.hasOwn(ACCENTS, value)) {
+    throw new BrandingError(
+      `Pick one of the accent colours: ${Object.keys(ACCENTS).join(', ')}`,
+    )
+  }
+  return value
+}
+
 export const updateBranding = async (userId: string, input: BrandingInput) => {
   if (!Object.hasOwn(ACCENTS, input.accentColor)) {
     throw new BrandingError('Pick one of the accent colours')
   }
+  // Settings shows a partner's accent until the owner picks one. Saving it
+  // unchanged keeps following the partner, so a later partner change still
+  // reaches this account.
+  const current = (
+    await db
+      .select({ own: users.accentColor, partner: partners.defaultAccent })
+      .from(users)
+      .leftJoin(partners, eq(partners.id, users.partnerId))
+      .where(eq(users.id, userId))
+  ).at(0)
+  const followsPartner =
+    current?.own === null && current.partner === input.accentColor
   await db
     .update(users)
     .set({
@@ -87,7 +158,7 @@ export const updateBranding = async (userId: string, input: BrandingInput) => {
         LIMITS.question,
         'The question',
       ),
-      accentColor: input.accentColor,
+      accentColor: followsPartner ? null : input.accentColor,
       googleReviewUrl: reviewUrl(input.googleReviewUrl),
       thankYouMessage: clean(
         input.thankYouMessage,
@@ -197,7 +268,11 @@ export const logoPathFor = (
     ? `/api/businesses/${encodeURIComponent(code)}/logo?v=${key.split('/').pop()?.split('.')[0] ?? ''}`
     : null
 
-/** Branding for a business by its QR code, or null if there is no such business. */
+/**
+ * Branding for a business by its QR code, or null if there is no such
+ * business. For a partner's account, the partner's defaults fill in what the
+ * account hasn't set, and the partner's deal sets the footer.
+ */
 export const brandingFor = async (code: string): Promise<Branding | null> => {
   const row = (
     await db
@@ -209,24 +284,47 @@ export const brandingFor = async (code: string): Promise<Branding | null> => {
         logoKey: users.logoKey,
         googleReviewUrl: users.googleReviewUrl,
         thankYouMessage: users.thankYouMessage,
+        // Drizzle treats a left-joined object as missing when its first field
+        // is null, so a column that is never null goes first.
+        partner: {
+          id: partners.id,
+          question: partners.defaultQuestion,
+          accent: partners.defaultAccent,
+          thankYouMessage: partners.defaultThankYouMessage,
+          badgeMode: partners.badgeMode,
+          badgeLabel: partners.badgeLabel,
+          badgeUrl: partners.badgeUrl,
+          privacyUrl: partners.privacyUrl,
+        },
       })
       .from(users)
+      .leftJoin(partners, eq(partners.id, users.partnerId))
       .where(eq(users.uniqueCode, code))
       .limit(1)
   ).at(0)
   if (!row) return null
 
+  const accent = row.accent ?? row.partner?.accent ?? null
   return {
     userId: row.userId,
     // Set at onboarding together with the code, so a business with a code has one.
     businessName: row.businessName ?? '',
-    question: row.question,
+    question: row.question ?? row.partner?.question ?? null,
     accent:
-      row.accent && Object.hasOwn(ACCENTS, row.accent)
-        ? ACCENTS[row.accent as Accent]
+      accent && Object.hasOwn(ACCENTS, accent)
+        ? ACCENTS[accent as Accent]
         : ACCENTS.black,
     logoUrl: logoPathFor(code, row.logoKey),
     googleReviewUrl: row.googleReviewUrl,
-    thankYouMessage: row.thankYouMessage,
+    thankYouMessage:
+      row.thankYouMessage ?? row.partner?.thankYouMessage ?? null,
+    badge: row.partner
+      ? {
+          mode: row.partner.badgeMode,
+          label: row.partner.badgeLabel,
+          url: row.partner.badgeUrl,
+          privacyUrl: row.partner.privacyUrl,
+        }
+      : PULSE_BADGE,
   }
 }

@@ -54,6 +54,7 @@ describe('updateBranding', () => {
       logoUrl: null,
       googleReviewUrl: 'https://g.page/r/abc123/review',
       thankYouMessage: 'Show this for 10% off',
+      badge: { mode: 'pulse', label: null, url: null, privacyUrl: null },
     })
   })
 
