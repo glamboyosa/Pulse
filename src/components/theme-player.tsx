@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pause, Play, SkipForward, X } from 'lucide-react'
 
 import type { ThemeTrack } from '@/server/insights'
+import { Tooltip } from '@/components/ui/tooltip'
 
 type Playing = {
   theme: string
@@ -296,42 +297,50 @@ export const NowPlaying = ({
               <p className="font-bold text-destructive">{skippedNote}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={playlist.togglePause}
-            aria-label={playing.paused ? 'Resume recording' : 'Pause recording'}
-            className={controlClass}
-          >
-            {playing.paused ? (
-              <Play
-                aria-hidden="true"
-                className="ml-0.5 size-4"
-                fill="currentColor"
-              />
-            ) : (
-              <Pause
-                aria-hidden="true"
-                className="size-4"
-                fill="currentColor"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={playlist.skip}
-            aria-label="Next recording"
-            className={controlClass}
-          >
-            <SkipForward aria-hidden="true" className="size-4" />
-          </button>
-          <button
-            type="button"
-            onClick={playlist.stop}
-            aria-label="Stop"
-            className={controlClass}
-          >
-            <X aria-hidden="true" className="size-4" />
-          </button>
+          <Tooltip content={playing.paused ? 'Resume' : 'Pause'}>
+            <button
+              type="button"
+              onClick={playlist.togglePause}
+              aria-label={
+                playing.paused ? 'Resume recording' : 'Pause recording'
+              }
+              className={controlClass}
+            >
+              {playing.paused ? (
+                <Play
+                  aria-hidden="true"
+                  className="ml-0.5 size-4"
+                  fill="currentColor"
+                />
+              ) : (
+                <Pause
+                  aria-hidden="true"
+                  className="size-4"
+                  fill="currentColor"
+                />
+              )}
+            </button>
+          </Tooltip>
+          <Tooltip content="Next recording">
+            <button
+              type="button"
+              onClick={playlist.skip}
+              aria-label="Next recording"
+              className={controlClass}
+            >
+              <SkipForward aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Stop">
+            <button
+              type="button"
+              onClick={playlist.stop}
+              aria-label="Stop"
+              className={controlClass}
+            >
+              <X aria-hidden="true" className="size-4" />
+            </button>
+          </Tooltip>
         </div>
       ) : (
         skippedNote && (

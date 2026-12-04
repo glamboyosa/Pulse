@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Card } from '@/components/ui/card'
+import { Tooltip } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/empty-state'
 import { SENTIMENT_STYLE } from '@/lib/sentiment'
 import type { SummaryLanguage } from '@/lib/summary-language'
@@ -398,21 +399,23 @@ export function FeedbackList({
           >
             <div className="flex items-start gap-4">
               {!item.typed ? (
-                <Button
-                  size="icon"
-                  variant="outline"
-                  onClick={(e) => togglePlay(e, item)}
-                  aria-label={`${
-                    playingId === item.id ? 'Pause' : 'Play'
-                  } recording from ${item.displayName}`}
-                  className="shrink-0 w-12 h-12 border-2 border-foreground shadow-brutal-sm hover:bg-primary hover:text-primary-foreground transition-colors"
-                >
-                  {playingId === item.id ? (
-                    <Pause className="w-5 h-5" fill="currentColor" />
-                  ) : (
-                    <Play className="ml-0.5 w-5 h-5" fill="currentColor" />
-                  )}
-                </Button>
+                <Tooltip content={playingId === item.id ? 'Pause' : 'Play'}>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    onClick={(e) => togglePlay(e, item)}
+                    aria-label={`${
+                      playingId === item.id ? 'Pause' : 'Play'
+                    } recording from ${item.displayName}`}
+                    className="shrink-0 w-12 h-12 border-2 border-foreground shadow-brutal-sm hover:bg-primary hover:text-primary-foreground transition-colors"
+                  >
+                    {playingId === item.id ? (
+                      <Pause className="w-5 h-5" fill="currentColor" />
+                    ) : (
+                      <Play className="ml-0.5 w-5 h-5" fill="currentColor" />
+                    )}
+                  </Button>
+                </Tooltip>
               ) : (
                 <span
                   aria-hidden="true"
@@ -448,20 +451,22 @@ export function FeedbackList({
                   <div className="flex items-center gap-2">
                     {/* The keyboard and screen reader way in; the card's own
                         click is a larger target for the pointer. */}
-                    <Button
-                      asChild
-                      size="icon"
-                      variant="ghost"
-                      className="border-2 border-transparent hover:border-foreground"
-                    >
-                      <Link
-                        href={`/feedback/${item.id}`}
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`View transcript from ${item.displayName}`}
+                    <Tooltip content="View transcript">
+                      <Button
+                        asChild
+                        size="icon"
+                        variant="ghost"
+                        className="border-2 border-transparent hover:border-foreground"
                       >
-                        <FileText className="w-5 h-5" />
-                      </Link>
-                    </Button>
+                        <Link
+                          href={`/feedback/${item.id}`}
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`View transcript from ${item.displayName}`}
+                        >
+                          <FileText className="w-5 h-5" />
+                        </Link>
+                      </Button>
+                    </Tooltip>
                     <ArrowRight className="w-5 h-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-transform" />
                   </div>
                 </div>

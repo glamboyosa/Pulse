@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Pause, Play } from 'lucide-react'
 
 import { JellyWave, useWaveMotion } from '@/components/jelly-wave'
+import { Tooltip } from '@/components/ui/tooltip'
 
 interface AudioPlayerProps {
   feedbackId: string
@@ -209,45 +210,49 @@ export function AudioPlayer({
             motion={motion}
             progressVersion={seeks}
           >
-            <button
-              type="button"
-              onClick={() => {
-                const audio = audioRef.current
-                if (!audio) return
-                if (audio.paused) {
-                  // A failure shows through the audio element's error handler.
-                  audio.play().catch(() => {})
-                } else audio.pause()
-              }}
-              aria-label={
-                playing ? 'Pause the recording' : 'Play the recording'
-              }
-              className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-accent transition-transform duration-150 ease-out before:absolute before:-inset-1.5 active:scale-[0.96]"
-            >
-              {playing ? (
-                <Pause
-                  className="size-3.5"
-                  fill="currentColor"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Play
-                  className="ml-0.5 size-3.5"
-                  fill="currentColor"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
+            <Tooltip content={playing ? 'Pause' : 'Play'}>
+              <button
+                type="button"
+                onClick={() => {
+                  const audio = audioRef.current
+                  if (!audio) return
+                  if (audio.paused) {
+                    // A failure shows through the audio element's error handler.
+                    audio.play().catch(() => {})
+                  } else audio.pause()
+                }}
+                aria-label={
+                  playing ? 'Pause the recording' : 'Play the recording'
+                }
+                className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-accent transition-transform duration-150 ease-out before:absolute before:-inset-1.5 active:scale-[0.96]"
+              >
+                {playing ? (
+                  <Pause
+                    className="size-3.5"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Play
+                    className="ml-0.5 size-3.5"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+            </Tooltip>
           </JellyWave>
         </div>
-        <button
-          type="button"
-          aria-pressed={motion}
-          onClick={() => setMotion(!motion)}
-          className={`min-h-11 shrink-0 cursor-pointer rounded-md border-2 border-foreground px-2.5 text-xs font-bold uppercase md:min-h-9 ${motion ? 'bg-foreground text-background' : 'bg-card'}`}
-        >
-          Wobble
-        </button>
+        <Tooltip content="Animate the waveform">
+          <button
+            type="button"
+            aria-pressed={motion}
+            onClick={() => setMotion(!motion)}
+            className={`min-h-11 shrink-0 cursor-pointer rounded-md border-2 border-foreground px-2.5 text-xs font-bold uppercase md:min-h-9 ${motion ? 'bg-foreground text-background' : 'bg-card'}`}
+          >
+            Wobble
+          </button>
+        </Tooltip>
       </div>
       <audio
         ref={audioRef}

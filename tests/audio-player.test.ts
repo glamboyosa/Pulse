@@ -10,6 +10,11 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AudioPlayer } from '@/components/audio-player'
+import { TooltipProvider } from '@/components/ui/tooltip'
+
+// The app wraps every page in the tooltip provider; rerender keeps it.
+const renderPlayer = (ui: React.ReactElement) =>
+  render(ui, { wrapper: TooltipProvider })
 
 const fetchMock = vi.fn()
 const loadSpy = vi.fn()
@@ -46,7 +51,7 @@ afterEach(() => {
 
 describe('AudioPlayer', () => {
   it('reuses initialAudioUrl on mount without fetching and renders audio src directly', () => {
-    const { container } = render(
+    const { container } = renderPlayer(
       React.createElement(AudioPlayer, {
         feedbackId: 'fb-1',
         audioKey: 'feedback/1.m4a',
@@ -87,7 +92,7 @@ describe('AudioPlayer', () => {
         ),
       )
 
-    const { container } = render(
+    const { container } = renderPlayer(
       React.createElement(AudioPlayer, {
         feedbackId: 'fb-1',
         audioKey: 'feedback/1.m4a',
@@ -142,7 +147,7 @@ describe('AudioPlayer', () => {
         ),
       )
 
-    const { container, rerender } = render(
+    const { container, rerender } = renderPlayer(
       React.createElement(AudioPlayer, {
         feedbackId: 'fb-1',
         audioKey: 'feedback/1.m4a',
@@ -189,7 +194,7 @@ describe('AudioPlayer', () => {
       }),
     )
 
-    const { rerender } = render(
+    const { rerender } = renderPlayer(
       React.createElement(AudioPlayer, {
         feedbackId: 'fb-1',
         audioKey: 'feedback/1.m4a',

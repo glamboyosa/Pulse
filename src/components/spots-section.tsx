@@ -16,6 +16,7 @@ import type { Spot } from '@/server/spots'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tooltip } from '@/components/ui/tooltip'
 import { downloadQrPng } from '@/lib/qr-download'
 
 const subscribeOrigin = () => () => {}
@@ -63,60 +64,68 @@ function SpotRow({
       <div ref={qrRef} className="sr-only" aria-hidden="true">
         {url && <QRCodeSVG value={url} size={256} level="H" />}
       </div>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Copy link for ${spot.name}`}
-        disabled={!url}
-        onClick={() =>
-          url &&
-          navigator.clipboard
-            .writeText(url)
-            .then(() => setStatus('Copied'))
-            .catch(() => setStatus("Couldn't copy"))
-        }
-      >
-        <Link2 className="size-4" />
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Download QR code for ${spot.name}`}
-        disabled={!url}
-        onClick={() =>
-          qrRef.current &&
-          downloadQrPng(qrRef.current, `pulse-qr-${code}-${spot.slug}.png`)
-            .then(() => setStatus('Saved'))
-            .catch(() => setStatus("Couldn't save"))
-        }
-      >
-        <Download className="size-4" />
-      </Button>
-      <Button asChild size="icon" variant="ghost">
-        <Link
-          href={`/print?spot=${spot.slug}`}
-          aria-label={`Print table tents for ${spot.name}`}
-        >
-          <Printer className="size-4" />
-        </Link>
-      </Button>
-      <Button
-        size="icon"
-        variant="ghost"
-        aria-label={`Remove ${spot.name}`}
-        disabled={removing}
-        onClick={() => {
-          if (
-            window.confirm(
-              `Remove ${spot.name}? Its printed QR code will still work but stop tagging feedback.`,
-            )
-          ) {
-            onRemove()
+      <Tooltip content="Copy link">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Copy link for ${spot.name}`}
+          disabled={!url}
+          onClick={() =>
+            url &&
+            navigator.clipboard
+              .writeText(url)
+              .then(() => setStatus('Copied'))
+              .catch(() => setStatus("Couldn't copy"))
           }
-        }}
-      >
-        <Trash2 className="size-4" />
-      </Button>
+        >
+          <Link2 className="size-4" />
+        </Button>
+      </Tooltip>
+      <Tooltip content="Download QR code">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Download QR code for ${spot.name}`}
+          disabled={!url}
+          onClick={() =>
+            qrRef.current &&
+            downloadQrPng(qrRef.current, `pulse-qr-${code}-${spot.slug}.png`)
+              .then(() => setStatus('Saved'))
+              .catch(() => setStatus("Couldn't save"))
+          }
+        >
+          <Download className="size-4" />
+        </Button>
+      </Tooltip>
+      <Tooltip content="Print table tents">
+        <Button asChild size="icon" variant="ghost">
+          <Link
+            href={`/print?spot=${spot.slug}`}
+            aria-label={`Print table tents for ${spot.name}`}
+          >
+            <Printer className="size-4" />
+          </Link>
+        </Button>
+      </Tooltip>
+      <Tooltip content="Remove">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Remove ${spot.name}`}
+          disabled={removing}
+          onClick={() => {
+            if (
+              window.confirm(
+                `Remove ${spot.name}? Its printed QR code will still work but stop tagging feedback.`,
+              )
+            ) {
+              onRemove()
+            }
+          }}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </Tooltip>
     </li>
   )
 }

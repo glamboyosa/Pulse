@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tooltip } from '@/components/ui/tooltip'
 
 const cardClass =
   'p-6 border-2 border-foreground shadow-brutal bg-card space-y-3'
@@ -170,25 +171,37 @@ export function BrandingForm({
           <legend className="text-xl font-black mb-3">Accent</legend>
           <div className="flex flex-wrap gap-3">
             {Object.entries(ACCENTS).map(([name, hex]) => (
-              <label key={name} className="cursor-pointer">
-                <input
-                  type="radio"
-                  name="accent"
-                  value={name}
-                  checked={values.accentColor === name}
-                  onChange={() => set('accentColor')(name)}
-                  className="peer sr-only"
-                />
-                <span
-                  className="flex size-11 items-center justify-center border-2 border-foreground peer-checked:shadow-brutal-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
-                  style={{ backgroundColor: hex }}
-                >
-                  {values.accentColor === name && (
-                    <Check className="size-5 text-white" strokeWidth={3} />
-                  )}
-                </span>
-                <span className="sr-only">{name}</span>
-              </label>
+              // The label takes the tooltip, opened by focus bubbling up from
+              // the hidden radio.
+              <Tooltip
+                key={name}
+                content={name[0].toUpperCase() + name.slice(1)}
+              >
+                <label className="cursor-pointer">
+                  <input
+                    type="radio"
+                    name="accent"
+                    value={name}
+                    checked={values.accentColor === name}
+                    onChange={() => set('accentColor')(name)}
+                    // Arrow keys select with a click, which would close the
+                    // tooltip that focus just opened.
+                    onClick={(event) => {
+                      if (event.detail === 0) event.stopPropagation()
+                    }}
+                    className="peer sr-only"
+                  />
+                  <span
+                    className="flex size-11 items-center justify-center border-2 border-foreground peer-checked:shadow-brutal-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2"
+                    style={{ backgroundColor: hex }}
+                  >
+                    {values.accentColor === name && (
+                      <Check className="size-5 text-white" strokeWidth={3} />
+                    )}
+                  </span>
+                  <span className="sr-only">{name}</span>
+                </label>
+              </Tooltip>
             ))}
           </div>
         </fieldset>
