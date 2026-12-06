@@ -1,12 +1,16 @@
 /**
  * Pulse's side of a partner deal, run by hand:
  *
- *   bun scripts/partners.ts create <slug> <name> <contact-email>
+ *   bun scripts/partners.ts create <slug> <name> <contact-email> [--pilot-pulses 30]
  *   bun scripts/partners.ts show <slug>
  *   bun scripts/partners.ts key <slug> <key-name>
  *   bun scripts/partners.ts revoke-key <slug> <key-prefix>
  *   bun scripts/partners.ts credit <slug> <pulses> <reference> [--price-cents 9900] [--currency EUR] [--note "…"]
  *   bun scripts/partners.ts badge <slug> pulse|cobrand|none [--privacy-url https://…]
+ *
+ * A new partner gets PILOT_PULSES free unless --pilot-pulses says otherwise
+ * (0 for none). Its contact email signs in to the partner dashboard at
+ * /partner/login.
  *
  * It writes to whatever DATABASE_URL points at, and says which host first.
  */
@@ -14,6 +18,7 @@ import { parseArgs } from 'node:util'
 
 import type { BadgeMode } from '@/db/schema'
 import {
+  PILOT_PULSES,
   createPartner,
   creditPartner,
   issueApiKey,
@@ -32,6 +37,7 @@ const { positionals, values } = parseArgs({
     currency: { type: 'string' },
     note: { type: 'string' },
     'privacy-url': { type: 'string' },
+    'pilot-pulses': { type: 'string' },
   },
 })
 const command = positionals.at(0)
@@ -59,12 +65,18 @@ console.error(`Database: ${host}`)
 switch (command) {
   case 'create': {
     const [name, contactEmail] = rest
+    const pilotPulses = Number(values['pilot-pulses'] ?? PILOT_PULSES)
+    if (!Number.isInteger(pilotPulses) || pilotPulses < 0) {
+      fail('--pilot-pulses must be a whole number, 0 or more')
+    }
     const input =
       slug && name && contactEmail
-        ? { slug, name, contactEmail }
-        : fail('Usage: create <slug> <name> <contact-email>')
+        ? { slug, name, contactEmail, pilotPulses }
+        : fail('Usage: create <slug> <name> <contact-email> [--pilot-pulses N]')
+    const partner = await createPartner(input)
+    console.log(JSON.stringify(partnerView(partner), null, 2))
     console.log(
-      JSON.stringify(partnerView(await createPartner(input)), null, 2),
+      `Dashboard: ${process.env.SERVER_URL ?? 'https://www.pulseapp.click'}/partner/login, signing in as ${partner.contactEmail}`,
     )
     break
   }
@@ -89,6 +101,10 @@ switch (command) {
     const [pulses, reference] = rest
     if (!pulses || !reference) {
       fail('Usage: credit <slug> <pulses> <reference> [--price-cents N]')
+    }
+    // The dashboard formats the price in this currency, so it must be a code.
+    if (values.currency && !/^[A-Z]{3}$/.test(values.currency)) {
+      fail('--currency must be a three-letter code like EUR')
     }
     const credited = await creditPartner({
       partnerId: partner.id,

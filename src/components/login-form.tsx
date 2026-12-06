@@ -18,8 +18,17 @@ const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
 type LoginStep = 'email' | 'otp'
 
-/** `next`: where to go after signing in. */
-export function LoginForm({ next }: { next: string }) {
+/**
+ * `next`: where to go after signing in. `action`: what checks the code, the
+ * owner login unless the partner sign-in passes its own.
+ */
+export function LoginForm({
+  next,
+  action = loginAction,
+}: {
+  next: string
+  action?: typeof loginAction
+}) {
   const [step, setStep] = useState<LoginStep>('email')
   const [email, setEmail] = useState('')
   const [otpCode, setOtpCode] = useState('')
@@ -30,7 +39,7 @@ export function LoginForm({ next }: { next: string }) {
   const [turnstileKey, setTurnstileKey] = useState(0)
   const [turnstileFailed, setTurnstileFailed] = useState(false)
   const [loginState, loginFormAction, isPending] = useActionState(
-    loginAction,
+    action,
     undefined,
   )
   const [dismissedLoginState, setDismissedLoginState] =

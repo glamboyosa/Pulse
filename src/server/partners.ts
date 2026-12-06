@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { and, asc, count, eq, gt, gte, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm'
 
 import type { BadgeMode, Partner } from '@/db/schema'
 import type { BrandingPatch } from '@/server/branding'
@@ -88,21 +88,54 @@ const KEY_PREFIX = 'pk_live_'
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
 
+/** What a new partner gets to try Pulse before buying. */
+export const PILOT_PULSES = 30
+
+/** Creates a partner, with `pilotPulses` free in its pool (none by default). */
 export const createPartner = async (input: {
   slug: string
   name: string
   contactEmail: string
-}) =>
+  pilotPulses?: number
+}) => {
+  const [partner] = await db
+    .insert(partners)
+    .values({
+      slug: input.slug,
+      name: input.name,
+      contactEmail: input.contactEmail.toLowerCase(),
+    })
+    .returning()
+  if (!input.pilotPulses) return partner
+  await creditPartner({
+    partnerId: partner.id,
+    pulses: input.pilotPulses,
+    reference: `pilot:${partner.id}`,
+    priceCents: 0,
+    note: 'Pilot pulses',
+  })
+  const [withPilot] = await db
+    .select()
+    .from(partners)
+    .where(eq(partners.id, partner.id))
+  return withPilot
+}
+
+export const partnerById = async (id: string) =>
+  (await db.select().from(partners).where(eq(partners.id, id)).limit(1)).at(
+    0,
+  ) ?? null
+
+/** The oldest partner with this contact email, for the partner sign-in. */
+export const partnerByContactEmail = async (email: string) =>
   (
     await db
-      .insert(partners)
-      .values({
-        slug: input.slug,
-        name: input.name,
-        contactEmail: input.contactEmail.toLowerCase(),
-      })
-      .returning()
-  )[0]
+      .select()
+      .from(partners)
+      .where(eq(partners.contactEmail, email.toLowerCase()))
+      .orderBy(asc(partners.createdAt))
+      .limit(1)
+  ).at(0) ?? null
 
 export const partnerBySlug = async (slug: string) =>
   (await db.select().from(partners).where(eq(partners.slug, slug)).limit(1)).at(
@@ -761,6 +794,15 @@ export const listPartnerFeedback = async (
         : null,
   }
 }
+
+/** The partner's newest notes, for its dashboard. */
+export const recentPartnerFeedback = async (partnerId: string, limit: number) =>
+  (
+    await feedbackQuery()
+      .where(eq(users.partnerId, partnerId))
+      .orderBy(desc(feedback.createdAt), desc(feedback.id))
+      .limit(limit)
+  ).map(feedbackView)
 
 // --- Usage ---
 

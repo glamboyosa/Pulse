@@ -63,3 +63,52 @@ export async function getSession(): Promise<SessionPayload | null> {
   const session = cookieStore.get('session')?.value
   return await decrypt(session)
 }
+
+// Partner staff sign in to /partner with their own cookie, so the same email
+// can also be an owner's login without the two sessions mixing. The audience
+// stops an owner's token being read as a partner's.
+const PARTNER_COOKIE = 'partner_session'
+const PARTNER_AUDIENCE = 'partner'
+
+type PartnerSession = { partnerId: string; email: string }
+
+export async function createPartnerSession(partnerId: string, email: string) {
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  const token = await new SignJWT({ partnerId, email })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setAudience(PARTNER_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('7d')
+    .sign(encodedKey)
+
+  const cookieStore = await cookies()
+  cookieStore.set(PARTNER_COOKIE, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    expires: expiresAt,
+    sameSite: 'lax',
+    path: '/',
+  })
+}
+
+export async function getPartnerSession(): Promise<PartnerSession | null> {
+  const token = (await cookies()).get(PARTNER_COOKIE)?.value
+  if (!token) return null
+  try {
+    const { payload } = await jwtVerify(token, encodedKey, {
+      algorithms: ['HS256'],
+      audience: PARTNER_AUDIENCE,
+    })
+    return typeof payload.partnerId === 'string' &&
+      typeof payload.email === 'string'
+      ? { partnerId: payload.partnerId, email: payload.email }
+      : null
+  } catch {
+    return null
+  }
+}
+
+export async function deletePartnerSession() {
+  const cookieStore = await cookies()
+  cookieStore.delete(PARTNER_COOKIE)
+}

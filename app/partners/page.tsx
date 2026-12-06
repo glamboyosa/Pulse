@@ -73,11 +73,23 @@ const FEATURES = [
   },
 ]
 
-const SNIPPET = `PUT /api/partner/v1/accounts/store-1042
-{ "name": "Café Linde", "email": "owner@cafe-linde.example" }
+const QUICKSTART = [
+  'We send you an API key.',
+  'PUT an account with your ID for the business.',
+  'PUT a spot with your ID for the table or room.',
+  'Open the spot’s feedback_url and leave a note.',
+  'Receive the feedback.created webhook.',
+]
 
-PUT /api/partner/v1/accounts/store-1042/spots/table-6
-{ "name": "Table 6" }`
+const SNIPPET = `curl -X PUT "$PULSE/accounts/store-1042" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name": "Cafe Linde", "email": "owner@cafe-linde.example"}'
+
+curl -X PUT "$PULSE/accounts/store-1042/spots/table-6" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name": "Table 6"}'`
 
 const COMPARISON = [
   {
@@ -220,22 +232,45 @@ export default async function PartnersPage() {
                 </li>
               ))}
             </ol>
-            <pre
-              tabIndex={0}
-              aria-label="Creating an account and a table"
-              className="mt-10 overflow-x-auto rounded-lg border-2 border-foreground bg-card p-5 text-sm shadow-brutal"
-            >
-              <code>{SNIPPET}</code>
-            </pre>
-            <p className="mt-4 font-semibold">
-              <Link
-                href="/docs/partners.md"
-                className="font-bold underline underline-offset-4"
+          </div>
+        </section>
+
+        <section className="border-b-2 border-foreground">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 md:grid-cols-[1fr_1.3fr]">
+            <div>
+              <h2 className="mb-8 text-4xl font-extrabold tracking-tight md:text-5xl">
+                Your first 15 minutes
+              </h2>
+              <ol className="space-y-3">
+                {QUICKSTART.map((step, i) => (
+                  <li key={step} className="flex gap-3 text-lg font-semibold">
+                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border-2 border-foreground font-display font-extrabold">
+                      {i + 1}
+                    </span>
+                    <span className="pt-0.5">{step}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="min-w-0">
+              <pre
+                tabIndex={0}
+                aria-label="Creating an account and a table with curl"
+                className="overflow-x-auto rounded-lg border-2 border-foreground bg-card p-5 text-sm shadow-brutal"
               >
-                Read the API reference
-              </Link>{' '}
-              for accounts, spots, feedback, webhooks and billing.
-            </p>
+                <code>{SNIPPET}</code>
+              </pre>
+              <p className="mt-4 font-semibold">
+                <Link
+                  href="/docs/partners.md"
+                  className="font-bold underline underline-offset-4"
+                >
+                  Follow the quickstart
+                </Link>{' '}
+                in the API reference, then watch notes arrive in your partner
+                dashboard.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -327,6 +362,9 @@ export default async function PartnersPage() {
             </Link>
             <Link href="/docs/partners.md" className="hover:underline">
               Partner API
+            </Link>
+            <Link href="/partner/login" className="hover:underline">
+              Partner sign in
             </Link>
             <Link href="/privacy" className="hover:underline">
               Privacy

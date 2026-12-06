@@ -3,20 +3,20 @@
 import { after } from 'next/server'
 import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { and, desc, eq, gt, lt, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
 import { createSession, deleteSession, getSession } from '../../lib/session'
 import { db } from '@/db/index'
 import { env } from '@/env'
 import { sendSignupAlert } from '@/lib/email/signup-alert'
-import { otpCodes, partners, users } from '@/db/schema'
-import { OTP_MAX_ATTEMPTS } from '@/lib/otp'
+import { partners, users } from '@/db/schema'
 import { getUserById } from '@/lib/auth-helpers'
 import { dashboardReturnPath } from '@/lib/return-path'
 import { SIGNUP_SOURCE_COOKIE, parseSignupSource } from '@/lib/signup-source'
 import { summaryLanguageForCountry } from '@/lib/summary-language'
 import { deleteAccount } from '@/server/account-data'
 import { freePulsesFor } from '@/server/free-pulses'
+import { consumeOtp } from '@/server/otp'
 import { ipFromHeaders } from '@/server/rate-limit'
 
 export async function loginAction(
@@ -30,52 +30,9 @@ export async function loginAction(
     return { error: 'Email and OTP code are required' }
   }
 
-  const latest = (
-    await db
-      .select({ id: otpCodes.id })
-      .from(otpCodes)
-      .where(
-        and(eq(otpCodes.email, email.toLowerCase()), eq(otpCodes.used, false)),
-      )
-      .orderBy(desc(otpCodes.createdAt))
-      .limit(1)
-  ).at(0)
-
-  // Every guess is counted in the same statement that checks the limit, so
-  // parallel requests can't get more than OTP_MAX_ATTEMPTS guesses at a code.
-  const otpRecord = latest
-    ? (
-        await db
-          .update(otpCodes)
-          .set({ attempts: sql`${otpCodes.attempts} + 1` })
-          .where(
-            and(
-              eq(otpCodes.id, latest.id),
-              eq(otpCodes.used, false),
-              lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
-              gt(otpCodes.expiresAt, new Date()),
-            ),
-          )
-          .returning({ id: otpCodes.id, code: otpCodes.code })
-      ).at(0)
-    : undefined
-
-  if (!otpRecord) {
-    return { error: 'Invalid or expired code. Please request a new one.' }
-  }
-
-  if (otpRecord.code !== otpCode.trim()) {
-    return { error: 'That code is not right. Check the email and try again.' }
-  }
-
-  // Mark the code used; the condition makes a second use of the same code fail.
-  const consumed = await db
-    .update(otpCodes)
-    .set({ used: true })
-    .where(and(eq(otpCodes.id, otpRecord.id), eq(otpCodes.used, false)))
-    .returning({ id: otpCodes.id })
-  if (consumed.length === 0) {
-    return { error: 'Invalid or expired code. Please request a new one.' }
+  const otpError = await consumeOtp(email.toLowerCase(), otpCode)
+  if (otpError) {
+    return { error: otpError }
   }
 
   const normalizedEmail = email.toLowerCase()

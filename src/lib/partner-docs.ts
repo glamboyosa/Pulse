@@ -6,9 +6,63 @@ For software that serves restaurants, shops, hotels or events and offers Pulse t
 
 Base URL: \`${appUrl}/api/partner/v1\`
 
+## First 15 minutes
+
+From an API key to your first \`feedback.created\` webhook. You need the key Pulse sent you and a public HTTPS URL that accepts a POST.
+
+**1. Set your key.**
+
+\`\`\`sh
+export PULSE_KEY="pk_live_…"
+export PULSE="${appUrl}/api/partner/v1"
+curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"
+\`\`\`
+
+The answer shows your name and \`pulses_remaining\`.
+
+**2. Add a webhook endpoint.** Keep the \`secret\` it returns: it is shown once.
+
+\`\`\`sh
+curl -s -X POST "$PULSE/webhooks" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://example.com/pulse-webhook", "events": ["feedback.created"]}'
+\`\`\`
+
+**3. PUT an account** with your own ID for the business. The email is the owner's login, so use one you can read.
+
+\`\`\`sh
+curl -s -X PUT "$PULSE/accounts/demo-001" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name": "Demo Cafe", "email": "you+demo@example.com"}'
+\`\`\`
+
+\`201\` the first time, \`200\` after that.
+
+**4. PUT a spot** with your own ID for the table.
+
+\`\`\`sh
+curl -s -X PUT "$PULSE/accounts/demo-001/spots/table-1" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"name": "Table 1"}'
+\`\`\`
+
+\`\`\`json
+{ "id": "…", "external_id": "table-1", "name": "Table 1", "slug": "table-1",
+  "feedback_url": "${appUrl}/f/demo-cafe?spot=table-1" }
+\`\`\`
+
+**5. Open the \`feedback_url\`** on your phone, record or type a short note, and send it. It uses one pulse from your pool.
+
+**6. Receive \`feedback.created\`.** Within a minute your endpoint gets the note with its transcript, summary and sentiment. Check the signature (see Webhooks), answer \`2xx\`, and the delivery shows as delivered in your partner dashboard.
+
 ## Getting access
 
-Email support@pulseapp.click. We set up your partner account, its theme and badge, and your first pulses, and send you an API key. Pulses are invoiced to you, not to your customers.
+Email support@pulseapp.click. We set up your partner account, its theme and badge, and your first pulses, and send you an API key. Pulses are billed to you, not to your customers.
+
+Your contact email signs in to the partner dashboard at \`${appUrl}/partner/login\`: your pool, accounts and spots with their links, recent feedback, webhook deliveries and API keys.
 
 ## Requests
 
@@ -161,5 +215,5 @@ Treat \`feedback.created\` and \`feedback.updated\` as upserts on \`data.feedbac
 
 ## Billing
 
-Your accounts draw from your pool. An account's own pulses, if it bought any before joining you, go first. When the pool is empty, feedback pages stop taking notes, so watch \`pulses.low\`. Your contact gets an email at the same moment. To add pulses, write to support@pulseapp.click and we invoice you. Your accounts can't buy pulses themselves; their dashboard says their pulses come with you.
+Your accounts draw from your pool. An account's own pulses, if it bought any before joining you, go first. When the pool is empty, feedback pages stop taking notes, so watch \`pulses.low\`. Your contact gets an email at the same moment. To add pulses, top up from the partner dashboard, or write to support@pulseapp.click for an invoice. Your accounts can't buy pulses themselves; their dashboard says their pulses come with you.
 `

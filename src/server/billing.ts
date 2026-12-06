@@ -1,17 +1,20 @@
 import { Polar } from '@polar-sh/sdk'
-import { and, desc, eq, gt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, like, sql } from 'drizzle-orm'
 
 import type { PackId } from '@/lib/pricing'
 import { db } from '@/db/index'
-import { feedback, pulsePurchases } from '@/db/schema'
+import { feedback, partnerCredits, pulsePurchases } from '@/db/schema'
 import { env } from '@/env'
 import {
   CUSTOM_PULSES_MAX,
   CUSTOM_PULSES_MIN,
   PACKS,
+  PARTNER_PULSE_PRICE_CENTS,
+  PARTNER_TOPUPS,
   customPriceCents,
 } from '@/lib/pricing'
 import { isUuid } from '@/lib/uuid'
+import { creditPartner } from '@/server/partners'
 
 export type PolarEnvironment = 'sandbox' | 'production'
 
@@ -134,6 +137,42 @@ export const createCheckout = async (
   return { url: checkout.url }
 }
 
+/**
+ * A checkout that tops up a partner's pool, on the same neutral credits
+ * product. The partner ID in the metadata is what sends the pulses to the
+ * pool. No customer ID or email is set: whoever pays (often a finance inbox,
+ * not the contact) enters their own, and Polar can't tie it to an owner.
+ */
+export const createPartnerCheckout = async (
+  partner: { id: string; name: string },
+  pulses: number,
+  client: CheckoutClient = defaultClient(polarEnvironment()),
+  environment: PolarEnvironment = polarEnvironment(),
+): Promise<{ url: string }> => {
+  if (!PARTNER_TOPUPS.some((size) => size === pulses)) {
+    throw new CheckoutError(`Choose ${PARTNER_TOPUPS.join(', ')} pulses`)
+  }
+  const appUrl = env.SERVER_URL || 'http://localhost:3000'
+  const productId = CUSTOM_PRODUCT[environment]
+  const checkout = await client.checkouts.create({
+    products: [productId],
+    prices: {
+      [productId]: [
+        {
+          amountType: 'fixed',
+          priceAmount: pulses * PARTNER_PULSE_PRICE_CENTS,
+          priceCurrency: 'usd',
+        },
+      ],
+    },
+    customerName: partner.name,
+    metadata: { pulses: String(pulses), partnerId: partner.id },
+    successUrl: `${appUrl}/partner?payment=success&after=${Date.now()}`,
+    returnUrl: `${appUrl}/partner`,
+  })
+  return { url: checkout.url }
+}
+
 /** What the webhook needs from a Polar order. */
 export type PaidOrder = {
   id: string
@@ -163,6 +202,7 @@ const pulsesForOrder = (order: PaidOrder): number => {
 
 export type CreditResult =
   | { status: 'credited'; userId: string; pulses: number }
+  | { status: 'credited_partner'; partnerId: string; pulses: number }
   | { status: 'duplicate' }
   | { status: 'unmatched'; reason: string }
 
@@ -177,6 +217,22 @@ export const creditPaidOrder = async (
   const pulses = pulsesForOrder(order)
   if (pulses === 0) {
     return { status: 'unmatched', reason: 'no pulse amount on order' }
+  }
+
+  // A partner's top-up goes to its pool, never to an owner with that email.
+  const partnerId = order.metadata.partnerId
+  if (isUuid(partnerId)) {
+    const credited = await creditPartner({
+      partnerId,
+      pulses,
+      reference: `polar:${order.id}`,
+      priceCents: order.totalAmount,
+      currency: 'USD',
+      note: 'Checkout',
+    })
+    return credited
+      ? { status: 'credited_partner', partnerId, pulses }
+      : { status: 'duplicate' }
   }
 
   const externalId = isUuid(order.customer.externalId)
@@ -231,6 +287,7 @@ export const creditPaidOrder = async (
 export const refundOrder = async (
   order: PaidOrder,
 ): Promise<{ removed: number }> => {
+  if (isUuid(order.metadata.partnerId)) return refundPartnerOrder(order)
   const result = await db.execute<{ removed: number }>(sql`
     with target as (
       select id, user_id, refunded_pulses,
@@ -256,6 +313,65 @@ export const refundOrder = async (
   `)
 
   return { removed: result.rows[0]?.removed ?? 0 }
+}
+
+/**
+ * Takes a refunded top-up back out of the partner's pool, in proportion to
+ * the refund. Each refund is a negative ledger row whose reference names the
+ * order and the refunded total so far, so a repeated event removes nothing
+ * extra. Like an owner's balance, the pool can go below zero.
+ */
+const refundPartnerOrder = (order: PaidOrder): Promise<{ removed: number }> =>
+  db.transaction(async (tx) => {
+    // Locks the top-up first, so two refunds of one order are worked out one
+    // after the other and the second sees what the first took back.
+    const credit = (
+      await tx.execute<{ partner_id: string; pulses: number }>(sql`
+        select partner_id, pulses from partner_credits
+        where reference = ${`polar:${order.id}`}
+        for update
+      `)
+    ).rows.at(0)
+    if (!credit) return { removed: 0 }
+
+    const result = await tx.execute<{ removed: number }>(sql`
+      with done as (
+        select coalesce(-sum(pulses), 0)::int as removed from partner_credits
+        where reference like ${`polar-refund:${order.id}:%`}
+      ),
+      target as (
+        select least(${credit.pulses}, floor(${credit.pulses} * ${order.refundedAmount}::numeric / nullif(${order.netAmount}, 0)))::int - done.removed as pulses
+        from done
+      ),
+      refund as (
+        insert into partner_credits (partner_id, pulses, currency, reference, note)
+        select ${credit.partner_id}, -pulses, 'USD', ${`polar-refund:${order.id}:${order.refundedAmount}`}, 'Refund'
+        from target where pulses > 0
+        on conflict (reference) do nothing
+        returning partner_id, pulses
+      )
+      update partners set pulses_remaining = partners.pulses_remaining + refund.pulses,
+        updated_at = now()
+      from refund where partners.id = refund.partner_id
+      returning -refund.pulses as removed
+    `)
+    return { removed: result.rows.at(0)?.removed ?? 0 }
+  })
+
+/** Whether a partner's checkout started at `since` has reached its pool. */
+export const partnerPurchasedSince = async (partnerId: string, since: Date) => {
+  const [row] = await db
+    .select({ id: partnerCredits.id })
+    .from(partnerCredits)
+    .where(
+      and(
+        eq(partnerCredits.partnerId, partnerId),
+        like(partnerCredits.reference, 'polar:%'),
+        gt(partnerCredits.createdAt, since),
+      ),
+    )
+    .limit(1)
+  return row !== undefined
 }
 
 /**

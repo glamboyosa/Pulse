@@ -27,6 +27,11 @@ export const customPriceCents = (pulses: number): number => {
   return Math.round((rate.priceCents / rate.pulses) * pulses)
 }
 
+// What a partner pays per pulse when topping up its shared pool from the
+// partner dashboard, and the sizes it offers. Not shown on public pages.
+export const PARTNER_PULSE_PRICE_CENTS = 22
+export const PARTNER_TOPUPS = [250, 500, 1000] as const
+
 export const formatUsd = (cents: number): string =>
   `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
 
