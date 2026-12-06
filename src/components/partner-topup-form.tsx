@@ -43,8 +43,12 @@ export function PartnerTopupForm() {
           </button>
         ))}
       </div>
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-muted-foreground">
-        <Zap className="size-3.5" fill="currentColor" aria-hidden="true" />
+      <p className="flex items-start gap-1.5 text-sm font-semibold text-muted-foreground">
+        <Zap
+          className="mt-[3px] size-3.5 shrink-0"
+          fill="currentColor"
+          aria-hidden="true"
+        />
         {formatUsd(PARTNER_PULSE_PRICE_CENTS)} a pulse, paid by card at a secure
         checkout.
       </p>

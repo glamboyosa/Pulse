@@ -225,7 +225,7 @@ export const creditPaidOrder = async (
     const credited = await creditPartner({
       partnerId,
       pulses,
-      reference: `polar:${order.id}`,
+      reference: `checkout:${order.id}`,
       priceCents: order.totalAmount,
       currency: 'USD',
       note: 'Checkout',
@@ -328,7 +328,7 @@ const refundPartnerOrder = (order: PaidOrder): Promise<{ removed: number }> =>
     const credit = (
       await tx.execute<{ partner_id: string; pulses: number }>(sql`
         select partner_id, pulses from partner_credits
-        where reference = ${`polar:${order.id}`}
+        where reference = ${`checkout:${order.id}`}
         for update
       `)
     ).rows.at(0)
@@ -337,7 +337,7 @@ const refundPartnerOrder = (order: PaidOrder): Promise<{ removed: number }> =>
     const result = await tx.execute<{ removed: number }>(sql`
       with done as (
         select coalesce(-sum(pulses), 0)::int as removed from partner_credits
-        where reference like ${`polar-refund:${order.id}:%`}
+        where reference like ${`checkout-refund:${order.id}:%`}
       ),
       target as (
         select least(${credit.pulses}, floor(${credit.pulses} * ${order.refundedAmount}::numeric / nullif(${order.netAmount}, 0)))::int - done.removed as pulses
@@ -345,7 +345,7 @@ const refundPartnerOrder = (order: PaidOrder): Promise<{ removed: number }> =>
       ),
       refund as (
         insert into partner_credits (partner_id, pulses, currency, reference, note)
-        select ${credit.partner_id}, -pulses, 'USD', ${`polar-refund:${order.id}:${order.refundedAmount}`}, 'Refund'
+        select ${credit.partner_id}, -pulses, 'USD', ${`checkout-refund:${order.id}:${order.refundedAmount}`}, 'Refund'
         from target where pulses > 0
         on conflict (reference) do nothing
         returning partner_id, pulses
@@ -366,7 +366,7 @@ export const partnerPurchasedSince = async (partnerId: string, since: Date) => {
     .where(
       and(
         eq(partnerCredits.partnerId, partnerId),
-        like(partnerCredits.reference, 'polar:%'),
+        like(partnerCredits.reference, 'checkout:%'),
         gt(partnerCredits.createdAt, since),
       ),
     )
