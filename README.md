@@ -18,6 +18,8 @@ The image links to a 36-second walkthrough.
 
 **For the owner**, a dashboard at `/dashboard`:
 - every recording with playback, a summary, themes, a sentiment tag and, for non-English recordings, the English translation next to the original;
+- new feedback appears without a refresh: the list checks every 30 seconds;
+- a **first-run walkthrough** for new owners: set the question and logo, leave a test note from a phone (QR code or link), watch it arrive, see the unhappy-customer alert if it's a complaint, and print a table tent. Owners can skip it and replay it later; test notes are tagged "Test" and can be deleted like any other;
 - filters by sentiment and by spot;
 - **Branding** (`/settings`): the question on the feedback page, a logo, an accent colour, a thank-you message and a Google review link;
 - **Spots**: extra QR codes for a branch, a table or an event (`/f/<code>?spot=<slug>`), each tagging its feedback;
@@ -35,7 +37,7 @@ The image links to a 36-second walkthrough.
 - a low-balance warning when credit drops to 9, 4 and 0;
 - the Monday digest.
 
-**Credit**: one recording spends one pulse. New accounts get 5. Owners buy packs of 10, 25, 50 or 100, or a custom amount from 11 to 500 priced at the matching pack rate, through Polar.
+**Credit**: one recording spends one pulse. New accounts get 5. Owners who signed up directly also get 3 free test notes for the walkthrough, for the life of the account. Owners buy packs of 10, 25, 50 or 100, or a custom amount from 11 to 500 priced at the matching pack rate, through Polar.
 
 ## Run it locally
 
@@ -143,6 +145,8 @@ Polar sends `order.paid` and `order.refunded` to `/api/webhook/polar`.
 4. Viewing a recording with no transcript retries it, at most 3 times; a run stuck in `processing` for 10 minutes is taken over.
 
 Submissions are rate limited per connection and per business (`src/server/rate-limit.ts`).
+
+**Test notes** (`src/server/test-notes.ts`): the walkthrough's link adds `?test=<token>`, an HMAC of the business code that expires after 24 hours. A valid token skips the pulse and stores the note with channel `test`. The 3 free notes are counted per account in `rate_limits`, in the same SQL statement that claims one; the count never resets, and deleting a test note doesn't give one back. Once they're used up, or the link expires, the page takes an ordinary note that spends a pulse. While the walkthrough waits for the note and its analysis, the dashboard checks every 3 seconds.
 
 **Payments** (`src/server/billing.ts`): checkout is created on the server with the price from `src/lib/pricing.ts`; the browser never sends a price. The webhook credits each Polar order exactly once (unique order id, one SQL statement) and removes refunded pulses pro rata to the pre-tax amount.
 
