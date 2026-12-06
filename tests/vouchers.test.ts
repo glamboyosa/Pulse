@@ -31,7 +31,8 @@ vi.mock('@/lib/ai/elevenlabs', () => ({
   transcribeAudioWithElevenLabs: vi.fn(),
 }))
 vi.mock('@/lib/ai/text-analysis', () => ({ analyseTranscript: vi.fn() }))
-vi.mock('@/lib/email/feedback-received', () => ({
+vi.mock('@/lib/email/feedback-received', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   sendFeedbackReceivedEmail: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@/lib/email/low-pulse', () => ({

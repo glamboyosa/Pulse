@@ -1,16 +1,24 @@
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { after } from 'next/server'
 
 import { getCurrentUser } from '../../actions/auth'
 import { FeedbackList } from '@/components/feedback-list'
+import {
+  OwnerWalkthrough,
+  ReplayWalkthrough,
+} from '@/components/owner-walkthrough'
 import { PurchaseReturn } from '@/components/purchase-return'
 import { QRCodeSection } from '@/components/qr-code-section'
 import { SpotsSection } from '@/components/spots-section'
 import { VouchersCard } from '@/components/vouchers-card'
+import { walkthroughCookie } from '@/lib/walkthrough'
 import { purchasedSince } from '@/server/billing'
+import { brandingFor } from '@/server/branding'
 import { listFeedback } from '@/server/feedback-queries'
 import { retryStuckAnalyses } from '@/server/feedback-submission'
 import { listSpots } from '@/server/spots'
+import { testNoteToken, testNotesLeft } from '@/server/test-notes'
 import { monthlyVoucherStats, voucherSettings } from '@/server/vouchers'
 
 export default async function FeedbackTab({
@@ -37,25 +45,54 @@ export default async function FeedbackTab({
   if (!user) redirect('/login')
   after(() => retryStuckAnalyses(user.id))
 
-  const [feedback, spots, voucherStats, vouchersOn, credited] =
-    await Promise.all([
-      listFeedback(user.id),
-      listSpots(user.id),
-      monthlyVoucherStats(user.id),
-      voucherSettings(user.id).then((settings) => settings.enabled),
-      backFromCheckout && purchasedSince(user.id, checkoutStarted),
-    ])
+  // The walkthrough is for owners, not accounts a partner runs.
+  const code = user.partnerName ? null : user.uniqueCode
+  const [
+    feedback,
+    spots,
+    voucherStats,
+    vouchersOn,
+    credited,
+    branding,
+    testNotes,
+  ] = await Promise.all([
+    listFeedback(user.id),
+    listSpots(user.id),
+    monthlyVoucherStats(user.id),
+    voucherSettings(user.id).then((settings) => settings.enabled),
+    backFromCheckout && purchasedSince(user.id, checkoutStarted),
+    code ? brandingFor(code) : null,
+    testNotesLeft(user.id),
+  ])
+  const progress = {
+    userId: user.id,
+    // It opens by itself while there are no notes yet.
+    autoStart: feedback.length === 0,
+    saved: (await cookies()).get(walkthroughCookie(user.id))?.value ?? null,
+  }
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
       {backFromCheckout && <PurchaseReturn credited={credited} />}
-      <div className="lg:col-span-2">
-        <FeedbackList
-          hasFeedback={feedback.length > 0}
-          initialData={feedback}
+      {code && branding && (
+        <OwnerWalkthrough
+          {...progress}
+          email={user.email}
+          question={branding.question}
+          logoUrl={branding.logoUrl}
+          testPath={
+            testNotes > 0
+              ? `/f/${code}?test=${testNoteToken(code)}`
+              : `/f/${code}`
+          }
+          testNotesLeft={testNotes}
         />
+      )}
+      <div className="lg:col-span-2">
+        <FeedbackList initialData={feedback} />
       </div>
       <div className="space-y-8">
+        {code && <ReplayWalkthrough {...progress} />}
         {(vouchersOn || voucherStats.issued > 0) && (
           <VouchersCard {...voucherStats} />
         )}

@@ -57,7 +57,8 @@ const emails = vi.hoisted(() => ({
   low: vi.fn(),
   partnerLow: vi.fn(),
 }))
-vi.mock('@/lib/email/feedback-received', () => ({
+vi.mock('@/lib/email/feedback-received', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   sendFeedbackReceivedEmail: emails.received,
 }))
 vi.mock('@/lib/email/low-pulse', () => ({ sendLowPulseEmail: emails.low }))

@@ -31,6 +31,8 @@ export interface Feedback {
   typed: boolean
   /** Left through the website widget: the page it was on (path only). */
   widgetPage: string | null
+  /** The owner's own free test note from the walkthrough. */
+  test: boolean
   /** 'wanted' when the customer left an address for a reply. */
   reply: 'wanted' | 'sent' | null
   transcript: string
@@ -49,8 +51,13 @@ export interface Feedback {
 }
 
 interface FeedbackListProps {
-  hasFeedback?: boolean
   initialData?: Array<Feedback>
+}
+
+export const fetchFeedback = async () => {
+  const response = await fetch('/api/feedback')
+  if (!response.ok) throw new Error('Failed to load feedback')
+  return (await response.json()) as { feedback: Array<Feedback> }
 }
 
 const plain = (text: string) =>
@@ -166,7 +173,6 @@ const NoteText = ({
 const EMPTY_FEEDBACK: Array<Feedback> = []
 
 export function FeedbackList({
-  hasFeedback = true,
   initialData = EMPTY_FEEDBACK,
 }: FeedbackListProps) {
   const router = useRouter()
@@ -179,15 +185,10 @@ export function FeedbackList({
 
   const { data: feedbackData, error: queryError } = useQuery({
     queryKey: ['feedback'],
-    queryFn: async () => {
-      const response = await fetch('/api/feedback')
-      if (!response.ok) throw new Error('Failed to load feedback')
-      return (await response.json()) as { feedback: Array<Feedback> }
-    },
-    enabled: hasFeedback,
+    queryFn: fetchFeedback,
     initialData: { feedback: initialData },
-    // Audio links last an hour; refresh well before then. Also picks up
-    // transcripts that finish while the page is open.
+    // Audio links last an hour; refresh well before then. Also picks up new
+    // notes, and transcripts that finish, while the page is open.
     refetchInterval: 30_000,
   })
 
@@ -286,7 +287,7 @@ export function FeedbackList({
     )
   }
 
-  if (!hasFeedback || feedbackList.length === 0) {
+  if (feedbackList.length === 0) {
     return (
       <div>
         <div className="flex items-center justify-between mb-6">
@@ -505,11 +506,17 @@ export function FeedbackList({
                   </p>
                 )}
                 {(item.themes.length > 0 ||
+                  item.test ||
                   item.spot ||
                   item.typed ||
                   item.widgetPage !== null ||
                   item.reply) && (
                   <ul className="mt-3 flex flex-wrap gap-2">
+                    {item.test && (
+                      <li className="border-2 border-foreground bg-accent px-2 py-0.5 text-xs font-bold uppercase">
+                        Test
+                      </li>
+                    )}
                     {item.reply === 'wanted' && (
                       <li className="border-2 border-foreground bg-foreground text-background px-2 py-0.5 text-xs font-bold uppercase">
                         Wants a reply

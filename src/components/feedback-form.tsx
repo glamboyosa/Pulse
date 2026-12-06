@@ -136,6 +136,7 @@ export function FeedbackForm({
   thankYouMessage,
   googleReviewUrl,
   widget,
+  test,
 }: {
   businessId: string
   /** The spot slug from the QR link, sent with the recording. */
@@ -146,6 +147,8 @@ export function FeedbackForm({
   googleReviewUrl: string | null
   /** Set inside the website widget: its key. */
   widget?: { key: string }
+  /** The owner's test link: the note is free, even with no pulses left. */
+  test?: string
 }) {
   const accentStyle = { backgroundColor: accent, color: '#ffffff' }
   const [stage, setStage] = useState<Stage>({ name: 'loading' })
@@ -238,15 +241,18 @@ export function FeedbackForm({
         const data: { accepting: boolean; offer?: string | null } = response.ok
           ? await response.json()
           : { accepting: true }
-        if (!widget) setOffer(data.offer ?? null)
-        setStage(data.accepting ? { name: 'idle' } : { name: 'not-accepting' })
+        // The owner trying their page doesn't get their own voucher.
+        if (!widget && !test) setOffer(data.offer ?? null)
+        setStage(
+          data.accepting || test ? { name: 'idle' } : { name: 'not-accepting' },
+        )
       } catch {
         // If the check fails, let them record; the submit will say if it can't.
         setStage({ name: 'idle' })
       }
     }
     void checkStatus()
-  }, [businessId, widget])
+  }, [businessId, widget, test])
 
   const releaseMicrophone = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
@@ -391,6 +397,7 @@ export function FeedbackForm({
         ...(turnstileToken && { turnstileToken }),
         ...(widget && { widgetKey: widget.key }),
         ...(widget && widgetContext && { context: widgetContext }),
+        ...(test && { test }),
       }),
     }).catch(() => null)
     freshTurnstile()
@@ -440,6 +447,7 @@ export function FeedbackForm({
     if (turnstileToken) form.append('turnstileToken', turnstileToken)
     if (widget) form.append('widgetKey', widget.key)
     if (widget && widgetContext) form.append('context', widgetContext)
+    if (test) form.append('test', test)
 
     try {
       const response = await fetch('/api/feedback/submit', {
