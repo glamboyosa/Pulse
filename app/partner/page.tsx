@@ -104,9 +104,10 @@ export default async function PartnerDashboardPage({
           <div className="flex items-center gap-2 sm:gap-4">
             <Link
               href="/docs/partners.md"
-              className="hidden font-bold underline-offset-4 hover:underline sm:inline"
+              className="font-bold underline-offset-4 hover:underline"
             >
-              API reference
+              <span className="sm:hidden">Docs</span>
+              <span className="hidden sm:inline">API reference</span>
             </Link>
             <div className="hidden text-right md:block">
               <p className="font-bold">{partner.name}</p>
@@ -255,8 +256,8 @@ export default async function PartnerDashboardPage({
             </h2>
             {data.feedback.length === 0 ? (
               <p className={`${card} p-4 font-semibold`}>
-                No feedback yet. Open a spot’s link below and leave a note to
-                see it here.
+                No feedback yet. Notes show up here as soon as a customer leaves
+                one.
               </p>
             ) : (
               <ul className={`${card} divide-y-2 divide-foreground/15`}>

@@ -240,6 +240,17 @@ describe('crediting a partner’s paid order', () => {
     expect(await creditPaidOrder(order)).toEqual({ status: 'duplicate' })
     expect(await poolOf(partner.id)).toBe(280)
     expect(await partnerPurchasedSince(partner.id, started)).toBe(true)
+    // The ledger is readable through the partner API, so it must not name the payment provider.
+    const references = await db
+      .select({ reference: partnerCredits.reference })
+      .from(partnerCredits)
+      .where(eq(partnerCredits.partnerId, partner.id))
+    expect(references.map((row) => row.reference)).toContain(
+      `checkout:${order.id}`,
+    )
+    expect(references.map((row) => row.reference).join()).not.toMatch(
+      /polar/i,
+    )
   })
 
   it('never credits an owner who shares the contact email', async () => {
