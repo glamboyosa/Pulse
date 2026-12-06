@@ -248,9 +248,7 @@ describe('crediting a partner’s paid order', () => {
     expect(references.map((row) => row.reference)).toContain(
       `checkout:${order.id}`,
     )
-    expect(references.map((row) => row.reference).join()).not.toMatch(
-      /polar/i,
-    )
+    expect(references.map((row) => row.reference).join()).not.toMatch(/polar/i)
   })
 
   it('never credits an owner who shares the contact email', async () => {
