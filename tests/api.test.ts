@@ -46,7 +46,8 @@ const sendOTPEmail = vi.hoisted(() =>
   }),
 )
 vi.mock('@/lib/email', () => ({ sendOTPEmail }))
-vi.mock('@/lib/email/feedback-received', () => ({
+vi.mock('@/lib/email/feedback-received', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   sendFeedbackReceivedEmail: vi.fn().mockResolvedValue(undefined),
 }))
 vi.mock('@/lib/email/low-pulse', () => ({

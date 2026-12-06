@@ -6,9 +6,13 @@ import { feedback, users } from '@/db/schema'
 import { transcribeAudioWithElevenLabs } from '@/lib/ai/elevenlabs'
 import { analyseTranscript } from '@/lib/ai/text-analysis'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
-import { sendFeedbackReceivedEmail } from '@/lib/email/feedback-received'
+import {
+  feedbackEmailParams,
+  sendFeedbackReceivedEmail,
+} from '@/lib/email/feedback-received'
 import { sendLowPulseEmail } from '@/lib/email/low-pulse'
 import { findSpot } from '@/server/spots'
+import { TEST_NOTE_LIMIT, testNoteKey } from '@/server/test-notes'
 import {
   emitFeedbackEvent,
   notifyPartnerBalance,
@@ -62,6 +66,8 @@ type Business = {
   partnerId: string | null
   /** The usage month ('YYYY-MM', UTC) a pooled pulse was counted in. */
   poolMonth: string | null
+  /** The owner's own free test note: no pulse was spent. */
+  test: boolean
 }
 
 const claimOwnPulse = async (code: string): Promise<Business | null> => {
@@ -84,6 +90,7 @@ const claimOwnPulse = async (code: string): Promise<Business | null> => {
         pulsesRemaining: row.pulses_remaining,
         partnerId: null,
         poolMonth: null,
+        test: false,
       }
     : null
 }
@@ -128,6 +135,7 @@ const claimPartnerPulse = async (code: string): Promise<Business | null> => {
         pulsesRemaining: row.pulses_remaining,
         partnerId: row.partner_id,
         poolMonth: row.month,
+        test: false,
       }
     : null
 }
@@ -141,10 +149,72 @@ const claimPartnerPulse = async (code: string): Promise<Business | null> => {
 export const claimPulse = async (code: string): Promise<Business | null> =>
   (await claimOwnPulse(code)) ?? (await claimPartnerPulse(code))
 
-/** Gives back a pulse to the pool it came from, when storing the note failed. */
+/**
+ * Counts one of the owner's free test notes, or returns null when they are
+ * used up. Partners' accounts don't get them. One statement, so two notes sent
+ * at once can't pass the limit.
+ */
+const claimTestNote = async (code: string): Promise<Business | null> => {
+  const result = await db.execute<{
+    id: string
+    email: string
+    business_name: string | null
+    pulses_remaining: number
+  }>(sql`
+    with owner as (
+      select id, email, business_name, pulses_remaining from users
+      where unique_code = ${code} and partner_id is null
+    ), claim as (
+      insert into rate_limits (key, count, reset_at, created_at, updated_at)
+      select 'test-note:' || id, 1, 'infinity', now(), now() from owner
+      on conflict (key) do update set
+        count = rate_limits.count + 1, updated_at = now()
+      where rate_limits.count < ${TEST_NOTE_LIMIT}
+      returning key
+    )
+    select owner.* from owner, claim
+  `)
+  const row = result.rows.at(0)
+  return row
+    ? {
+        id: row.id,
+        email: row.email,
+        businessName: row.business_name,
+        pulsesRemaining: row.pulses_remaining,
+        partnerId: null,
+        poolMonth: null,
+        test: true,
+      }
+    : null
+}
+
+const spend = async (code: string, test: boolean) => {
+  if (!test) {
+    const business = await claimPulse(code)
+    if (!business) {
+      throw new SubmissionError('This business is not accepting feedback', 402)
+    }
+    return business
+  }
+  const business = await claimTestNote(code)
+  if (!business) {
+    throw new SubmissionError(
+      `You've used your ${TEST_NOTE_LIMIT} free test notes. Reload the page to leave one that uses a pulse.`,
+      400,
+    )
+  }
+  return business
+}
+
+/** Gives back what the note spent, when storing it failed. */
 const returnPulse = (business: Business) =>
-  business.partnerId
+  business.test
     ? db.execute(sql`
+        update rate_limits set count = greatest(count - 1, 0), updated_at = now()
+        where key = ${testNoteKey(business.id)}
+      `)
+    : business.partnerId
+      ? db.execute(sql`
         with pool as (
           update partners set pulses_remaining = pulses_remaining + 1, updated_at = now()
           where id = ${business.partnerId}
@@ -153,7 +223,7 @@ const returnPulse = (business: Business) =>
         where partner_id = ${business.partnerId} and account_id = ${business.id}
           and month = ${business.poolMonth}
       `)
-    : db.execute(sql`
+      : db.execute(sql`
         update users set pulses_remaining = pulses_remaining + 1, updated_at = now()
         where id = ${business.id}
       `)
@@ -169,16 +239,25 @@ export type SubmissionInput = {
   contactEmail?: string | null
   /** Set for notes left through the website widget. */
   widget?: { context: WidgetContext | null }
+  /** The owner's own test note, from a checked test link. */
+  test?: boolean
 }
 
-const widgetFields = (widget?: { context: WidgetContext | null }) =>
-  widget ? { channel: 'widget', context: widget.context } : {}
+const channelFields = (input: {
+  widget?: { context: WidgetContext | null }
+  test?: boolean
+}) =>
+  input.test
+    ? { channel: 'test' }
+    : input.widget
+      ? { channel: 'widget', context: input.widget.context }
+      : {}
 
 export const MIN_TYPED_LENGTH = 3
 export const MAX_TYPED_LENGTH = 2000
 
 /**
- * Stores typed feedback, spending one pulse. The text is saved straight away;
+ * Stores typed feedback, spending one pulse or test note. The text is saved straight away;
  * analysis runs afterwards in `processFeedback`.
  */
 export const submitTypedFeedback = async (input: {
@@ -188,6 +267,7 @@ export const submitTypedFeedback = async (input: {
   spot?: string | null
   contactEmail?: string | null
   widget?: { context: WidgetContext | null }
+  test?: boolean
 }): Promise<{ feedbackId: string; business: Business }> => {
   const text = input.text.trim()
   if (text.length < MIN_TYPED_LENGTH) {
@@ -200,10 +280,7 @@ export const submitTypedFeedback = async (input: {
     )
   }
 
-  const business = await claimPulse(input.code)
-  if (!business) {
-    throw new SubmissionError('This business is not accepting feedback', 402)
-  }
+  const business = await spend(input.code, input.test ?? false)
 
   const feedbackId = crypto.randomUUID()
   try {
@@ -216,7 +293,7 @@ export const submitTypedFeedback = async (input: {
       customerName: input.customerName,
       contactEmail: input.contactEmail ?? null,
       source: 'text',
-      ...widgetFields(input.widget),
+      ...channelFields(input),
       transcript: text,
       status: 'processing',
     })
@@ -228,8 +305,9 @@ export const submitTypedFeedback = async (input: {
 }
 
 /**
- * Stores a recording and its feedback row, spending one pulse. Transcription
- * runs afterwards in `processFeedback`; the row stays 'processing' until then.
+ * Stores a recording and its feedback row, spending one pulse or test note.
+ * Transcription runs afterwards in `processFeedback`; the row stays
+ * 'processing' until then.
  */
 export const submitFeedback = async (
   input: SubmissionInput,
@@ -245,10 +323,7 @@ export const submitFeedback = async (
     throw new SubmissionError('Recording is too large', 413)
   }
 
-  const business = await claimPulse(input.code)
-  if (!business) {
-    throw new SubmissionError('This business is not accepting feedback', 402)
-  }
+  const business = await spend(input.code, input.test ?? false)
 
   const feedbackId = crypto.randomUUID()
   const audioKey = `${AUDIO_KEY_PREFIX}feedback/${business.id}/${feedbackId}.${AUDIO_EXTENSIONS[audioType]}`
@@ -265,7 +340,7 @@ export const submitFeedback = async (
       partnerId: business.partnerId,
       customerName: input.customerName,
       contactEmail: input.contactEmail ?? null,
-      ...widgetFields(input.widget),
+      ...channelFields(input),
       audioKey,
       duration: Math.min(
         MAX_RECORDING_SECONDS,
@@ -388,15 +463,7 @@ export const processFeedback = async (
   if (owner.at(0)?.emailAlerts)
     await sendFeedbackReceivedEmail({
       to: business.email,
-      businessName: ownerName,
-      feedbackId,
-      customerName: saved.customerName,
-      duration: saved.duration,
-      typed: saved.source === 'text',
-      sentiment: saved.sentiment,
-      transcript: saved.translation ?? saved.transcript,
-      summary: saved.summary,
-      language: saved.translation ? saved.language : null,
+      ...feedbackEmailParams(saved, ownerName),
     }).catch((error) =>
       console.error('[feedback] notification email failed', {
         feedbackId,
@@ -407,6 +474,7 @@ export const processFeedback = async (
   if (business.partnerId) {
     await notifyPartnerBalance(business.partnerId, business.pulsesRemaining)
   } else if (
+    !business.test &&
     // A partner's account spending pulses it bought before joining falls
     // back to the partner's pool, so its owner has nothing to buy.
     !owner.at(0)?.partnerId &&

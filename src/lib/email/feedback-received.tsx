@@ -1,9 +1,9 @@
 import { getResendClient } from '@/lib/utils/resend'
 import { env } from '@/env'
 import { escapeHtml } from '@/lib/utils/html'
+import type { Feedback } from '@/db/schema'
 
-interface SendFeedbackReceivedEmailParams {
-  to: string
+interface FeedbackEmailParams {
   businessName: string
   feedbackId: string
   customerName?: string | null
@@ -27,8 +27,24 @@ const formatDuration = (seconds?: number | null) => {
 const getAppUrl = () =>
   env.SERVER_URL || env.NEXT_PUBLIC_APP_URL || 'https://pulseapp.click'
 
-export async function sendFeedbackReceivedEmail({
-  to,
+/** What the owner's email about a note says, from the stored note. */
+export const feedbackEmailParams = (
+  note: Feedback,
+  businessName: string,
+): FeedbackEmailParams => ({
+  businessName,
+  feedbackId: note.id,
+  customerName: note.customerName,
+  duration: note.duration,
+  typed: note.source === 'text',
+  sentiment: note.sentiment,
+  transcript: note.translation ?? note.transcript,
+  summary: note.summary,
+  language: note.translation ? note.language : null,
+})
+
+/** The subject and body of the owner's email about a new note. */
+export const feedbackEmail = ({
   businessName,
   feedbackId,
   customerName,
@@ -38,8 +54,7 @@ export async function sendFeedbackReceivedEmail({
   transcript,
   summary,
   language,
-}: SendFeedbackReceivedEmailParams) {
-  const resend = getResendClient()
+}: FeedbackEmailParams) => {
   const appUrl = getAppUrl()
   const feedbackUrl = `${appUrl}/feedback/${feedbackId}`
   const displayName = customerName || 'Anonymous'
@@ -62,9 +77,7 @@ export async function sendFeedbackReceivedEmail({
     ? `Translated from ${language}`
     : 'Transcript'
 
-  const { error, data } = await resend.emails.send({
-    from: 'Pulse <support@pulseapp.click>',
-    to,
+  return {
     subject,
     html: `
       <!DOCTYPE html>
@@ -105,6 +118,17 @@ ${transcriptPreview}
 
 View feedback: ${feedbackUrl}
     `,
+  }
+}
+
+export async function sendFeedbackReceivedEmail({
+  to,
+  ...params
+}: FeedbackEmailParams & { to: string }) {
+  const { error, data } = await getResendClient().emails.send({
+    from: 'Pulse <support@pulseapp.click>',
+    to,
+    ...feedbackEmail(params),
   })
 
   if (error) {

@@ -12,6 +12,10 @@ import { OTP_TTL_MS, generateOTP } from '@/lib/otp'
 import { getAudioUrl } from '@/lib/storage/r2'
 import { getUserFromSession } from '@/lib/auth-helpers'
 import { getResendClient } from '@/lib/utils/resend'
+import {
+  feedbackEmail,
+  feedbackEmailParams,
+} from '@/lib/email/feedback-received'
 import { escapeHtml } from '@/lib/utils/html'
 import type { SummaryLanguage } from '@/lib/summary-language'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
@@ -48,6 +52,7 @@ import {
 } from '@/server/digest'
 import { RateLimitError, clientIp, enforceRateLimit } from '@/server/rate-limit'
 import { passesTurnstile } from '@/server/turnstile'
+import { isTestNoteToken } from '@/server/test-notes'
 import {
   WidgetError,
   createWidgetKey,
@@ -105,6 +110,8 @@ const submissionFields = {
   contactEmail: t.Optional(t.String({ maxLength: 300 })),
   turnstileToken: t.Optional(t.String({ maxLength: 2048 })),
   widgetKey: t.Optional(t.String({ maxLength: 64 })),
+  // The owner's test link: the note is free. See src/server/test-notes.ts.
+  test: t.Optional(t.String({ maxLength: 64 })),
   // Generous, so oversized context is dropped by the parser rather
   // than losing the customer's note to a validation error.
   context: t.Optional(t.String({ maxLength: 16384 })),
@@ -117,8 +124,14 @@ const guardSubmission = async (
     turnstileToken?: string
     widgetKey?: string
     context?: string
+    test?: string
   },
 ) => {
+  if (body.test && !isTestNoteToken(body.code, body.test)) {
+    return json(400, {
+      error: 'This test link has expired. Open a new one from your dashboard.',
+    })
+  }
   const ip = clientIp(request)
   if (!(await passesTurnstile(body.turnstileToken, ip))) {
     return json(400, {
@@ -131,7 +144,7 @@ const guardSubmission = async (
   await enforceRateLimit(`submit:business:${body.code}`, 120, HOUR_MS)
   const widget = await widgetFor(body)
   if (widget === false) return json(403, { error: WIDGET_OFF })
-  return { widget }
+  return { widget, test: Boolean(body.test) }
 }
 
 const app = new Elysia({ prefix: '/api' })
@@ -245,6 +258,7 @@ const app = new Elysia({ prefix: '/api' })
 
       const { feedbackId, business, audio } = await submitFeedback({
         widget: guarded.widget,
+        test: guarded.test,
         code: body.code,
         audio: body.audio,
         durationSeconds: body.duration,
@@ -271,6 +285,7 @@ const app = new Elysia({ prefix: '/api' })
 
       const { feedbackId, business } = await submitTypedFeedback({
         widget: guarded.widget,
+        test: guarded.test,
         code: body.code,
         text: body.text,
         customerName: body.customerName?.trim().slice(0, 80) || null,
@@ -341,6 +356,32 @@ const app = new Elysia({ prefix: '/api' })
         duration: f.duration,
         createdAt: f.createdAt,
       }
+    },
+    { params: t.Object({ id: t.String({ format: 'uuid' }) }) },
+  )
+  // The email the owner got about a note, for the walkthrough to show.
+  .get(
+    '/feedback/:id/email',
+    async ({ params, request }) => {
+      const user = await getUserFromSession(request)
+      if (!user) return json(401, { error: 'Unauthorized' })
+
+      const note = (
+        await db
+          .select()
+          .from(feedback)
+          .where(and(eq(feedback.id, params.id), eq(feedback.userId, user.id)))
+          .limit(1)
+      ).at(0)
+      if (!note) return json(404, { error: 'Feedback not found' })
+
+      const { subject, html } = feedbackEmail(
+        feedbackEmailParams(
+          note,
+          user.businessName || user.email.split('@')[0],
+        ),
+      )
+      return { subject, html }
     },
     { params: t.Object({ id: t.String({ format: 'uuid' }) }) },
   )

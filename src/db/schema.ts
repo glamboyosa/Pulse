@@ -134,7 +134,8 @@ export const feedback = pgTable('feedback', {
   partnerId: uuid('partner_id').references(() => partners.id),
   // 'voice' for recordings; 'text' when the customer couldn't record and typed.
   source: text('source').default('voice').notNull(),
-  // Where it was left: 'qr' (the feedback page) or 'widget' (a website).
+  // Where it was left: 'qr' (the feedback page), 'widget' (a website) or
+  // 'test' (the owner's free test note from the walkthrough).
   channel: text('channel').default('qr').notNull(),
   // For the widget: the page, browser and user it came from. Untrusted: it
   // was sent by the host website. See WidgetContext in src/server/widget.ts.

@@ -36,7 +36,8 @@ vi.mock('@/lib/ai/text-analysis', () => ({
 }))
 
 const emails = vi.hoisted(() => ({ received: vi.fn(), low: vi.fn() }))
-vi.mock('@/lib/email/feedback-received', () => ({
+vi.mock('@/lib/email/feedback-received', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   sendFeedbackReceivedEmail: emails.received,
 }))
 vi.mock('@/lib/email/low-pulse', () => ({ sendLowPulseEmail: emails.low }))
