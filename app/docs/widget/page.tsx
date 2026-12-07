@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { pageMetadata } from '../../layout'
 import type { DocBlock } from '@/lib/widget-docs'
 import { CopyButton } from '@/components/copy-button'
+import { DocInline } from '@/components/doc-inline'
 import { DocsInstallTabs } from '@/components/docs-install-tabs'
 import { PulseLogo } from '@/components/pulse-logo'
 import { env } from '@/env'
@@ -18,28 +19,6 @@ export const metadata = pageMetadata({
   description,
   path: '/docs/widget',
 })
-
-/** Text with `code` spans, the only inline formatting the guide uses. */
-const Inline = ({ text }: { text: string }) => {
-  let offset = 0
-  const parts = text.split(/(`[^`]+`)/).map((part) => {
-    const start = offset
-    offset += part.length
-    return { key: `${start}:${part}`, part }
-  })
-  return parts.map(({ key, part }) =>
-    part.startsWith('`') ? (
-      <code
-        key={key}
-        className="rounded-sm bg-secondary px-1 py-0.5 text-[0.9em] break-words"
-      >
-        {part.slice(1, -1)}
-      </code>
-    ) : (
-      part
-    ),
-  )
-}
 
 const blockKey = (block: DocBlock) => {
   switch (block.kind) {
@@ -68,13 +47,13 @@ const Block = ({
     case 'text':
       return (
         <p>
-          <Inline text={block.text} />
+          <DocInline text={block.text} />
         </p>
       )
     case 'question':
       return (
         <h3 className="pt-2 text-xl font-black">
-          <Inline text={block.text} />
+          <DocInline text={block.text} />
         </h3>
       )
     case 'list':
@@ -82,7 +61,7 @@ const Block = ({
         <ul className="list-disc space-y-2 pl-6">
           {block.items.map((item) => (
             <li key={item}>
-              <Inline text={item} />
+              <DocInline text={item} />
             </li>
           ))}
         </ul>
