@@ -172,7 +172,7 @@ export default async function PartnersPage() {
                   <a href={CONTACT}>Talk to us</a>
                 </Button>
                 <Link
-                  href="/docs/partners.md"
+                  href="/docs/partners"
                   className="font-bold underline underline-offset-4"
                 >
                   Read the API reference
@@ -272,7 +272,7 @@ export default async function PartnersPage() {
               </pre>
               <p className="mt-4 font-semibold">
                 <Link
-                  href="/docs/partners.md"
+                  href="/docs/partners#first-15-minutes"
                   className="font-bold underline underline-offset-4"
                 >
                   Follow the quickstart
@@ -370,7 +370,7 @@ export default async function PartnersPage() {
             <Link href="/software" className="hover:underline">
               For software
             </Link>
-            <Link href="/docs/partners.md" className="hover:underline">
+            <Link href="/docs/partners" className="hover:underline">
               Partner API
             </Link>
             <Link href="/partner/login" className="hover:underline">

@@ -6,7 +6,7 @@ const llmsTxt = (appUrl: string) => `# Pulse
 
 Pulse costs nothing to start (5 free pulses, no credit card), then pay per piece of feedback with no subscription. Customers need no app or account, and can speak in their own language.
 
-Agents adding the feedback widget to a website or React Native app for a user should follow the setup guide below.
+Agents adding the feedback widget to a website or React Native app for a user should follow the setup guide below. Agents connecting a platform to the partner API should follow the partner setup guide.
 
 ## Pages
 
@@ -20,6 +20,7 @@ Agents adding the feedback widget to a website or React Native app for a user sh
 
 - [Setup guide for coding agents](${appUrl}/agents.md): getting the key, website and React Native install, permissions, checks
 - [Widget guide](${appUrl}/docs/widget.md): options, identifying users, single-page apps, mobile apps, troubleshooting, security
+- [Partner setup guide for coding agents](${appUrl}/partners/agents.md): getting a partner key, creating accounts and spots, receiving and verifying webhooks, checks
 `
 
 export const GET = () =>
