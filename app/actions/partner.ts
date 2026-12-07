@@ -10,6 +10,7 @@ import {
 import { createPartnerCheckout } from '@/server/billing'
 import { consumeOtp } from '@/server/otp'
 import { partnerByContactEmail, partnerById } from '@/server/partners'
+import { PartnerApprovalError, approvePartner } from '@/server/partner-approval'
 
 /**
  * Signs in a partner's contact with an emailed code, the same codes owners
@@ -33,7 +34,7 @@ export async function partnerLoginAction(
   if (!partner) {
     return {
       error:
-        'This email is not a partner contact. Email support@pulseapp.click to get access.',
+        'This email is not a partner contact. Email support@pulseapp.click to get set up, usually within one business day.',
     }
   }
   await createPartnerSession(partner.id, partner.contactEmail)
@@ -74,4 +75,38 @@ export async function buyPartnerPulsesAction(
     return { error: "Checkout didn't start. Please try again." }
   }
   redirect(url)
+}
+
+/**
+ * Approves a partner request from the link in a forwarded email. The signed
+ * link is the credential; the page only asks for a click so link scanners
+ * that open emails can't approve anyone.
+ */
+export async function approvePartnerAction(formData: FormData) {
+  const email = formData.get('email')
+  const name = formData.get('name')
+  const token = formData.get('token')
+  if (
+    typeof email !== 'string' ||
+    typeof name !== 'string' ||
+    typeof token !== 'string'
+  ) {
+    redirect('/partner/approve?error=invalid')
+  }
+
+  let outcome: string
+  try {
+    const { created } = await approvePartner({ email, name, token })
+    outcome = created ? 'approved' : 'exists'
+  } catch (error) {
+    if (!(error instanceof PartnerApprovalError)) throw error
+    const back = new URLSearchParams({
+      email,
+      name,
+      token,
+      error: error.message,
+    })
+    redirect(`/partner/approve?${back}`)
+  }
+  redirect(`/partner/approve?${new URLSearchParams({ email, outcome })}`)
 }

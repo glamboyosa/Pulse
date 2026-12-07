@@ -1,7 +1,7 @@
 /**
  * Pulse's side of a partner deal, run by hand:
  *
- *   bun scripts/partners.ts create <slug> <name> <contact-email> [--pilot-pulses 30]
+ *   bun scripts/partners.ts create <slug> <name> <contact-email> [--pilot-pulses 30] [--no-email]
  *   bun scripts/partners.ts show <slug>
  *   bun scripts/partners.ts key <slug> <key-name>
  *   bun scripts/partners.ts revoke-key <slug> <key-prefix>
@@ -10,7 +10,9 @@
  *
  * A new partner gets PILOT_PULSES free unless --pilot-pulses says otherwise
  * (0 for none). Its contact email signs in to the partner dashboard at
- * /partner/login.
+ * /partner/login. Unless --no-email, the contact gets the welcome email with
+ * that link and a first API key. Partner requests to support@ can also be
+ * approved from the button in the forwarded email.
  *
  * It writes to whatever DATABASE_URL points at, and says which host first.
  */
@@ -27,6 +29,7 @@ import {
   revokeApiKey,
   setBadge,
 } from '@/server/partners'
+import { sendPartnerWelcomeEmail } from '@/lib/email/partner-welcome'
 
 const BADGE_MODES: Array<BadgeMode> = ['pulse', 'cobrand', 'none']
 
@@ -38,6 +41,7 @@ const { positionals, values } = parseArgs({
     note: { type: 'string' },
     'privacy-url': { type: 'string' },
     'pilot-pulses': { type: 'string' },
+    'no-email': { type: 'boolean' },
   },
 })
 const command = positionals.at(0)
@@ -72,11 +76,23 @@ switch (command) {
     const input =
       slug && name && contactEmail
         ? { slug, name, contactEmail, pilotPulses }
-        : fail('Usage: create <slug> <name> <contact-email> [--pilot-pulses N]')
+        : fail(
+            'Usage: create <slug> <name> <contact-email> [--pilot-pulses N] [--no-email]',
+          )
     const partner = await createPartner(input)
     console.log(JSON.stringify(partnerView(partner), null, 2))
     console.log(
       `Dashboard: ${process.env.SERVER_URL ?? 'https://www.pulseapp.click'}/partner/login, signing in as ${partner.contactEmail}`,
+    )
+    if (values['no-email']) break
+    await sendPartnerWelcomeEmail({
+      to: partner.contactEmail,
+      partnerName: partner.name,
+      pulses: partner.pulsesRemaining,
+      apiKey: await issueApiKey(partner.id, 'default'),
+    })
+    console.log(
+      `Welcome email with a first API key sent to ${partner.contactEmail}`,
     )
     break
   }
