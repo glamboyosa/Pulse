@@ -93,7 +93,43 @@ const spot = await pulse(
 - \`409 email_in_use\` means that email already has a Pulse account. Tell the user to ask Pulse to link it; don't retry with another email.
 - \`DELETE /accounts/{external_id}\` deletes the account, its feedback and recordings, and can't be undone. Only call it when the business asks to leave, and ask the user before you wire it up.
 
-## 5. Receive webhooks
+## 5. Buttons inside the app (if the user wants them)
+
+Do this when guests should leave a note from the platform's own pages (an order or receipt page, a "Rate this dish" button) instead of a QR code. Skip it otherwise.
+
+1. Add the platform's sites to each account, in the same \`PUT\` as step 4. The first call creates the account's widget key; it stays the same when the list changes. Store \`account.widget.key\` next to the account.
+
+\`\`\`ts
+const account = await pulse('PUT', \`/accounts/\${encodeURIComponent(location.id)}\`, {
+  name: location.name,
+  widget_sites: ['app.example.com', 'staging.example.com'],
+})
+// account.widget.key: load it on that business's pages.
+\`\`\`
+
+2. On the guest's page, load the script with that business's key and no floating button:
+
+\`\`\`html
+<script src="${appUrl}/widget.js" data-key="pk_…" data-button="none" async></script>
+\`\`\`
+
+3. Wire the platform's own buttons:
+
+\`\`\`ts
+// Venue
+window.Pulse?.open({ context: { rating: 'venue', order_id: order.id } })
+// One dish
+window.Pulse?.open({
+  heading: \`How was the \${dish.name}?\`,
+  context: { rating: 'dish', dish: dish.name, dish_id: dish.id, order_id: order.id },
+})
+\`\`\`
+
+- \`context\` comes back under \`context.custom\` in \`GET /feedback\` and \`feedback.created\`. Up to 10 fields, values up to 200 characters. No secrets or guest contact details.
+- Each site must be https and listed on the account, or the panel stays empty. If the project sends a Content-Security-Policy, add \`${appUrl}\` to \`script-src\` and \`frame-src\`. If it sends a Permissions-Policy, allow \`microphone=("${appUrl}")\`. Keep what is already there.
+- Before the script loads, \`window.Pulse\` is undefined. Queue calls with \`window.PulseQueue = window.PulseQueue || []; PulseQueue.push(['open', { … }])\`, or disable the buttons until it loads.
+
+## 6. Receive webhooks
 
 Add a route on the platform's server that accepts a \`POST\` at a public HTTPS URL. Pulse won't send to localhost or a private network, so to try it locally the user needs a tunnel.
 
@@ -149,7 +185,7 @@ With no \`events\`, the endpoint gets all of them. A partner can have up to 10 e
 
 To catch up after downtime, or to backfill, page through \`GET /feedback?since=…\`, following \`next_cursor\` until it is \`null\`.
 
-## 6. Check it
+## 7. Check it
 
 1. \`GET /me\` answers \`200\` with the partner's name and \`pulses_remaining\`.
 2. \`POST /webhooks/{id}/ping\` returns a delivery with \`"status": "delivered"\`. If not, \`last_status_code\` and \`last_error\` say why.
@@ -160,7 +196,7 @@ To catch up after downtime, or to backfill, page through \`GET /feedback?since=�
 
 Run the project's own tests too, and add tests for the webhook route: a valid signature, a wrong one, an old timestamp and a repeated \`webhook-id\`.
 
-## 7. Report back
+## 8. Report back
 
 Tell the user which files you changed, and list what only they can do: set \`PULSE_PARTNER_KEY\` and \`PULSE_WEBHOOK_SECRET\` on the server, register the webhook URL for each environment, and email support@pulseapp.click for a key or more pulses.
 `

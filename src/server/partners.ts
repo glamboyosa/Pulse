@@ -19,6 +19,7 @@ import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { LIMITS } from '@/lib/branding-options'
 import { accentOrNull, brandingChanges, logoPathFor } from '@/server/branding'
 import { MAX_SPOT_NAME, SpotError, insertSpot, slugify } from '@/server/spots'
+import { WidgetError, newWidgetKey, parseOrigins } from '@/server/widget'
 
 /** An error the partner API returns as `{ error: { code, message } }`. */
 export class PartnerApiError extends Error {
@@ -382,6 +383,7 @@ export const accountView = (account: AccountRow) => ({
     google_review_url: account.googleReviewUrl,
     logo_url: logoPathFor(account.uniqueCode, account.logoKey),
   },
+  widget: { key: account.widgetKey, sites: account.widgetOrigins },
   created_at: account.createdAt.toISOString(),
 })
 
@@ -390,6 +392,8 @@ export type AccountInput = {
   email?: string
   summary_language?: string
   email_alerts?: boolean
+  /** The partner's sites that may show this account's widget. */
+  widget_sites?: Array<string> | null
   branding?: {
     question?: string | null
     accent?: string | null
@@ -432,6 +436,17 @@ const accountName = (value: string) => {
   return name
 }
 
+const widgetSites = (sites: Array<string> | null) => {
+  try {
+    return parseOrigins(sites ?? [])
+  } catch (error) {
+    if (error instanceof WidgetError) {
+      throw new PartnerApiError(422, 'invalid_widget_sites', error.message)
+    }
+    throw error
+  }
+}
+
 const toBrandingPatch = (
   branding: AccountInput['branding'],
 ): Partial<typeof users.$inferInsert> => {
@@ -465,7 +480,13 @@ export const putAccount = async (
     ...(input.email_alerts !== undefined && {
       emailAlerts: input.email_alerts,
     }),
+    ...(input.widget_sites !== undefined && {
+      widgetOrigins: widgetSites(input.widget_sites),
+    }),
   }
+  // Listing sites turns the widget on; the key then stays, so code already
+  // on those sites keeps working.
+  const needsKey = (fields.widgetOrigins?.length ?? 0) > 0
   const email = input.email?.trim().toLowerCase()
 
   const existing = await findAccount(partner.id, externalId)
@@ -479,7 +500,14 @@ export const putAccount = async (
     }
     const [account] = await db
       .update(users)
-      .set({ ...fields, updatedAt: new Date() })
+      .set({
+        ...fields,
+        // Keeps a key another request has just set, so callers agree on it.
+        ...(needsKey && {
+          widgetKey: sql`coalesce(${users.widgetKey}, ${newWidgetKey()})`,
+        }),
+        updatedAt: new Date(),
+      })
       .where(eq(users.id, existing.id))
       .returning()
     return { created: false, account }
@@ -501,6 +529,7 @@ export const putAccount = async (
         .values({
           summaryLanguage: partner.defaultSummaryLanguage ?? 'en',
           ...fields,
+          ...(needsKey && { widgetKey: newWidgetKey() }),
           email,
           uniqueCode: n === 1 ? base : `${base}-${n}`,
           // The partner onboards the account, so there is no onboarding step.

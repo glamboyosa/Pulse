@@ -1,7 +1,10 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { NextRequest } from 'next/server'
+
 import { encrypt } from '../lib/session'
+import { proxy } from '../proxy'
 import {
   DELETE,
   GET,
@@ -262,6 +265,149 @@ describe('accounts', () => {
     expect(
       await db.select().from(users).where(eq(users.id, account.id)),
     ).toHaveLength(0)
+  })
+})
+
+describe('widget', () => {
+  type Account = {
+    code: string
+    widget: { key: string | null; sites: Array<string> }
+  }
+  const putSites = async (sites: unknown, externalId = 'loc-1') =>
+    api.put(`/accounts/${externalId}`, { widget_sites: sites })
+
+  it('is off for an account until its sites are listed', async () => {
+    const account = (await makeAccount()) as unknown as Account
+    expect(account.widget).toEqual({ key: null, sites: [] })
+  })
+
+  it('turns on with the sites listed when the account is created', async () => {
+    const response = await api.put('/accounts/loc-1', {
+      name: 'Café Linde',
+      email: 'linde@example.test',
+      widget_sites: ['app.example.test', 'https://staging.example.test/r/x'],
+    })
+    const account = (await response.json()) as Account
+    expect(response.status).toBe(201)
+    expect(account.widget.key).toMatch(/^pk_[\w-]{24}$/)
+    expect(account.widget.sites).toEqual([
+      'https://app.example.test',
+      'https://staging.example.test',
+    ])
+  })
+
+  it('keeps the key when sites change, and when they are cleared', async () => {
+    await makeAccount()
+    const first = (await (
+      await putSites(['app.example.test'])
+    ).json()) as Account
+    const changed = (await (
+      await putSites(['app.example.test', 'other.example.test'])
+    ).json()) as Account
+    const cleared = (await (await putSites(null)).json()) as Account
+    const unrelated = (await (
+      await api.put('/accounts/loc-1', { email_alerts: false })
+    ).json()) as Account
+
+    expect(first.widget.key).toBeTruthy()
+    expect(changed.widget).toEqual({
+      key: first.widget.key,
+      sites: ['https://app.example.test', 'https://other.example.test'],
+    })
+    // No sites: nobody may show it, but code already out there keeps its key.
+    expect(cleared.widget).toEqual({ key: first.widget.key, sites: [] })
+    expect(unrelated.widget).toEqual({ key: first.widget.key, sites: [] })
+  })
+
+  it('gives each account its own key', async () => {
+    await makeAccount('loc-1', 'linde@example.test')
+    await makeAccount('loc-2', 'eiche@example.test')
+    const one = (await (
+      await putSites(['a.example.test'], 'loc-1')
+    ).json()) as Account
+    const two = (await (
+      await putSites(['a.example.test'], 'loc-2')
+    ).json()) as Account
+    expect(one.widget.key).not.toBe(two.widget.key)
+  })
+
+  it('refuses sites that are not https, wildcards, or too many, changing nothing', async () => {
+    await makeAccount()
+    for (const sites of [
+      ['http://app.example.test'],
+      ['*.example.test'],
+      ['not a site'],
+      Array.from({ length: 11 }, (_, n) => `s${n}.example.test`),
+    ]) {
+      const response = await putSites(sites)
+      expect(response.status).toBe(422)
+      expect(await response.json()).toMatchObject({
+        error: { code: 'invalid_widget_sites' },
+      })
+    }
+    const account = (await (await api.get('/accounts/loc-1')).json()) as Account
+    expect(account.widget).toEqual({ key: null, sites: [] })
+  })
+
+  it('refuses a new account with bad sites without creating it', async () => {
+    const response = await api.put('/accounts/loc-1', {
+      name: 'Café Linde',
+      email: 'linde@example.test',
+      widget_sites: ['http://app.example.test'],
+    })
+    expect(response.status).toBe(422)
+    expect((await api.get('/accounts/loc-1')).status).toBe(404)
+  })
+
+  it('lets only the listed sites frame the recorder', async () => {
+    await makeAccount()
+    const account = (await (
+      await putSites(['app.example.test', 'staging.example.test'])
+    ).json()) as Account
+    const response = await proxy(
+      new NextRequest(`https://pulse.test/embed/${account.widget.key}`),
+    )
+    expect(response.headers.get('content-security-policy')).toBe(
+      'frame-ancestors https://app.example.test https://staging.example.test',
+    )
+  })
+
+  it('takes a dish note from the pool and hands its context back', async () => {
+    await creditPartner({ partnerId, pulses: 5, reference: 'INV-1' })
+    await makeAccount()
+    const account = (await (
+      await putSites(['app.example.test'])
+    ).json()) as Account
+
+    const response = await ownerPOST(
+      new Request('https://pulse.test/api/feedback/submit-text', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code: account.code,
+          text: 'The fish was cold.',
+          widgetKey: account.widget.key,
+          context: JSON.stringify({
+            page: '/r/linde/table/8/success',
+            custom: { rating: 'dish', dish: 'Fish & Chips', dish_id: '42' },
+          }),
+        }),
+      }),
+    )
+    expect(response.status).toBe(200)
+
+    const list = (await (await api.get('/feedback')).json()) as {
+      data: Array<{ channel?: string; context: unknown }>
+    }
+    expect(list.data).toHaveLength(1)
+    expect(list.data[0].context).toMatchObject({
+      page: '/r/linde/table/8/success',
+      custom: { rating: 'dish', dish: 'Fish & Chips', dish_id: '42' },
+    })
+    const balance = (await (await api.get('/balance')).json()) as {
+      pulses_remaining: number
+    }
+    expect(balance.pulses_remaining).toBe(4)
   })
 })
 

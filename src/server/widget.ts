@@ -88,9 +88,11 @@ export const widgetSettings = async (
   return widgetSettingsFromUser(row)
 }
 
+export const newWidgetKey = () => `pk_${randomBytes(18).toString('base64url')}`
+
 /** Creates the widget key, or replaces it so the old one stops working. */
 export const createWidgetKey = async (userId: string): Promise<string> => {
-  const key = `pk_${randomBytes(18).toString('base64url')}`
+  const key = newWidgetKey()
   await db
     .update(users)
     .set({ widgetKey: key, updatedAt: new Date() })
@@ -106,16 +108,22 @@ export const removeWidgetKey = async (userId: string): Promise<void> => {
     .where(eq(users.id, userId))
 }
 
-export const setWidgetOrigins = async (
-  userId: string,
-  inputs: Array<string>,
-): Promise<Array<string>> => {
+/** The sites the widget may run on, from what was typed or sent. */
+export const parseOrigins = (inputs: Array<string>): Array<string> => {
   // One site per entry; a comma-separated list is split the same way.
   const entries = inputs.flatMap((input) => input.split(/[\s,]+/))
   const origins = [...new Set(entries.filter((i) => i).map(parseOrigin))]
   if (origins.length > MAX_WIDGET_ORIGINS) {
     throw new WidgetError(`Add at most ${MAX_WIDGET_ORIGINS} websites`)
   }
+  return origins
+}
+
+export const setWidgetOrigins = async (
+  userId: string,
+  inputs: Array<string>,
+): Promise<Array<string>> => {
+  const origins = parseOrigins(inputs)
   await db
     .update(users)
     .set({ widgetOrigins: origins, updatedAt: new Date() })
