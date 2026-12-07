@@ -84,7 +84,7 @@ const httpsUrl = (value: string | null, field: string) => {
 
 // --- Partners and keys (used by scripts/partners.ts and the API) ---
 
-const KEY_PREFIX = 'pk_live_'
+export const KEY_PREFIX = 'pk_live_'
 
 const hashKey = (key: string) => createHash('sha256').update(key).digest('hex')
 
@@ -143,12 +143,15 @@ export const partnerBySlug = async (slug: string) =>
   ) ?? null
 
 /** Makes a key and returns it in full. Only its hash is kept. */
+/** The part of a key Pulse stores in the clear, to show and revoke it by. */
+export const keyPrefixOf = (key: string) => key.slice(0, KEY_PREFIX.length + 6)
+
 export const issueApiKey = async (partnerId: string, name: string) => {
   const key = `${KEY_PREFIX}${randomBytes(24).toString('base64url')}`
   await db.insert(partnerApiKeys).values({
     partnerId,
     name,
-    prefix: key.slice(0, KEY_PREFIX.length + 6),
+    prefix: keyPrefixOf(key),
     keyHash: hashKey(key),
   })
   return key
