@@ -9,6 +9,7 @@
  *   data-color     any CSS colour, or "auto" to contrast with the page (default)
  *   data-position  "right" (default) or "left"
  *   data-heading   the panel's title (default: your question in Pulse settings)
+ *   data-button    "none" adds no button: open the panel from your own buttons
  *
  * API. Calls made before this script loads can be queued:
  *   window.PulseQueue = window.PulseQueue || []
@@ -17,6 +18,8 @@
  *   Pulse.identify({ id, email })     who is leaving feedback (unverified)
  *   Pulse.setContext({ appVersion, ...custom })
  *   Pulse.open(), Pulse.close()
+ *   Pulse.open({ heading, context })  for this opening only: its own title,
+ *                                     and context that replaces setContext's
  *
  * The recorder runs in an iframe served by Pulse, so this page's scripts and
  * styles can't reach it. Only the page's path (no query string or fragment),
@@ -44,9 +47,15 @@
     : 'pill'
   var side = option('position') === 'left' ? 'left' : 'right'
   var colorOption = option('color')
-  var heading = option('heading').slice(0, 120)
+  var defaultHeading = option('heading').slice(0, 120)
+  var heading = defaultHeading
+  var noButton = option('button') === 'none'
+  // With no button of ours, focus goes back to whatever opened the panel.
+  var opener = null
   var user = {}
   var extra = {}
+  // Context given to Pulse.open for that opening only, in place of extra.
+  var openContext = null
   var panel = null
   var frame = null
   var shown = false
@@ -252,9 +261,10 @@
   }
 
   var context = function () {
+    var values = openContext || extra
     var custom = {}
-    Object.keys(extra).forEach(function (name) {
-      if (name !== 'appVersion') custom[name] = text(extra[name])
+    Object.keys(values).forEach(function (name) {
+      if (name !== 'appVersion') custom[name] = text(values[name])
     })
     return {
       // Only the path: query strings and fragments often hold tokens.
@@ -264,7 +274,7 @@
       browser: navigator.userAgent,
       screen: screen.width + 'x' + screen.height,
       language: navigator.language,
-      appVersion: text(extra.appVersion),
+      appVersion: text(values.appVersion),
       userId: text(user.id),
       userEmail: text(user.email),
       custom: custom,
@@ -377,13 +387,30 @@
 
   var api = {
     __loaded: true,
-    open: function () {
-      // The window may have narrowed since the panel was warmed.
-      if (panel && !shown && builtNarrow !== window.innerWidth < 480) {
+    open: function (options) {
+      var wanted =
+        options && typeof options.heading === 'string'
+          ? options.heading.trim().slice(0, 120)
+          : defaultHeading
+      openContext =
+        options && options.context && typeof options.context === 'object'
+          ? options.context
+          : null
+      if (!shown) opener = document.activeElement
+      // The heading is part of the recorder's address, and the window may
+      // have narrowed since the panel was warmed: either way, build it anew.
+      if (
+        panel &&
+        (wanted !== heading ||
+          (!shown && builtNarrow !== window.innerWidth < 480))
+      ) {
         panel.remove()
         panel = frame = null
+        shown = false
       }
+      heading = wanted
       warm()
+      sendContext()
       shown = true
       panel.style.visibility = 'visible'
       button.setAttribute('aria-expanded', 'true')
@@ -400,7 +427,10 @@
       button.setAttribute('aria-expanded', 'false')
       // Returning focus isn't a sign the visitor wants it again: don't reload.
       closing = true
-      button.focus()
+      var back = noButton ? opener : button
+      if (back && back.isConnected && back.focus) back.focus()
+      opener = null
+      openContext = null
       closing = false
     },
     identify: function (who) {
@@ -427,19 +457,22 @@
   }
 
   var mount = function () {
-    paint()
-    watchTheme()
-    document.body.appendChild(button)
-    // The first paint guessed the corner; now read what is behind the button.
-    repaint()
+    if (!noButton) {
+      paint()
+      watchTheme()
+      document.body.appendChild(button)
+      // The first paint guessed the corner; now read what is behind the button.
+      repaint()
+    }
     // Some routers (Astro view transitions, Turbo) replace <body>: put the
     // button back on the new one. A panel left on the old body is gone.
     new MutationObserver(function () {
-      if (button.isConnected || !document.body) return
+      if (!document.body) return
       if (panel && !panel.isConnected) {
         panel = frame = null
         shown = false
       }
+      if (noButton || button.isConnected) return
       button.setAttribute('aria-expanded', String(shown))
       document.body.appendChild(button)
       watchTheme()

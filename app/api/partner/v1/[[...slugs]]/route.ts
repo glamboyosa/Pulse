@@ -196,6 +196,12 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
         email: t.Optional(t.String({ format: 'email', maxLength: 300 })),
         summary_language: t.Optional(t.String({ maxLength: 10 })),
         email_alerts: t.Optional(t.Boolean()),
+        widget_sites: t.Optional(
+          t.Union([
+            t.Array(t.String({ maxLength: 300 }), { maxItems: 50 }),
+            t.Null(),
+          ]),
+        ),
         branding: t.Optional(
           t.Object({
             question: nullableString(500),

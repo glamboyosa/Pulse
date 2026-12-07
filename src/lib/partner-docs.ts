@@ -204,6 +204,7 @@ curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
   "email": "owner@example.com",
   "summary_language": "de",
   "email_alerts": true,
+  "widget_sites": ["app.example.com"],
   "branding": {
     "question": "Wie war es?",
     "accent": "green",
@@ -220,11 +221,72 @@ curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
           "`email_alerts: false` stops the owner's email for each new note.",
           'A `branding` field set to `null` falls back to your default.',
           '`summary_language` defaults to your `default_summary_language`, then English.',
+          "`widget_sites` lists your sites that may show this account's widget, up to 10, https only. See In your app.",
         ],
       },
       {
         kind: 'text',
-        text: 'The response includes `code` and `feedback_url` (`/f/<code>`).',
+        text: 'The response includes `code`, `feedback_url` (`/f/<code>`) and `widget` (`{ "key": …, "sites": […] }`).',
+      },
+    ],
+  },
+  {
+    id: 'in-your-app',
+    title: 'In your app',
+    blocks: [
+      {
+        kind: 'text',
+        text: 'Put the recorder inside your own pages, behind your own buttons: "Rate the venue", "Rate this dish". It opens in a panel over your page, and the guest never leaves it.',
+      },
+      {
+        kind: 'text',
+        text: "**1. List your sites** on the account. The first time, this creates the account's widget key. The key stays the same when the list changes, so code already out there keeps working. `null` or `[]` stops every site from showing it.",
+      },
+      {
+        kind: 'code',
+        language: 'bash',
+        code: `curl -s -X PUT "$PULSE/accounts/demo-001" \\
+  -H "Authorization: Bearer $PULSE_KEY" -H "Content-Type: application/json" \\
+  -d '{ "widget_sites": ["app.example.com", "staging.example.com"] }'
+# → "widget": { "key": "pk_…", "sites": ["https://app.example.com", …] }`,
+      },
+      {
+        kind: 'text',
+        text: "**2. Load the script** on the guest's page with that account's key. `data-button=\"none\"` leaves out Pulse's own floating button.",
+      },
+      {
+        kind: 'code',
+        language: 'html',
+        code: `<script src="${appUrl}/widget.js" data-key="pk_…" data-button="none" data-heading="How was your visit?" async></script>`,
+      },
+      {
+        kind: 'text',
+        text: '**3. Open it from your buttons.** `heading` titles that opening only. `context` travels with the note: up to 10 fields of your own, values up to 200 characters.',
+      },
+      {
+        kind: 'code',
+        language: 'js',
+        code: `// "Rate the venue"
+Pulse.open({ context: { rating: 'venue', order_id: 'o_981' } })
+
+// "Rate this dish"
+Pulse.open({
+  heading: 'How was the Fish & Chips?',
+  context: { rating: 'dish', dish: 'Fish & Chips', dish_id: '42', order_id: 'o_981' },
+})`,
+      },
+      {
+        kind: 'text',
+        text: 'The note comes back in `GET /feedback` and in `feedback.created` with your fields under `context.custom`, next to the transcript, summary and sentiment. It uses one pulse from your pool, like any other note.',
+      },
+      {
+        kind: 'list',
+        items: [
+          'Each account has its own key, so load the key of the business the guest is at.',
+          'A site not on the list gets an empty panel: browsers refuse to show the recorder there.',
+          `A Content-Security-Policy on your pages needs Pulse in \`script-src\` and \`frame-src\`, and a Permissions-Policy must allow \`microphone=("${appUrl}")\`.`,
+          '`context` is shown to the business as you sent it. Never put secrets or guest contact details in it.',
+        ],
       },
     ],
   },

@@ -421,3 +421,92 @@ test('a React Native app hears from the widget and passes its user', async ({
     context: { userId: 'user-7', appVersion: '2.0.0', custom: { plan: 'pro' } },
   })
 })
+
+test('with no button of its own, the host page opens the panel per dish, each with only its own context', async ({
+  page,
+}) => {
+  const host = await serveSite(
+    () => `<!doctype html><title>Order</title>
+      <button id="venue">Rate the venue</button>
+      <button id="dish">Rate Fish &amp; Chips</button>
+      <script>
+        window.PulseQueue = [['setContext', { order_id: 'o_981' }]]
+        document.getElementById('venue').onclick = () => Pulse.open()
+        document.getElementById('dish').onclick = () => Pulse.open({
+          heading: 'How was the Fish & Chips?',
+          context: { rating: 'dish', dish: 'Fish & Chips' },
+        })
+      </script>
+      <script src="${test.info().project.use.baseURL}/widget.js" data-key="pk_no_button_test" data-button="none" data-heading="How was your visit?" async></script>`,
+  )
+  // Stands in for the recorder: keeps the last context the host sent.
+  await page.route('**/embed/pk_no_button_test*', (route) =>
+    route.fulfill({
+      contentType: 'text/html',
+      body: `<!doctype html><output id="context"></output><script>
+        addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'pulse:context') {
+            document.getElementById('context').textContent =
+              JSON.stringify(event.data.context.custom)
+          }
+        })
+        parent.postMessage({ type: 'pulse:ready' }, '*')
+      </script>`,
+    }),
+  )
+  const sentContext = (name: string) =>
+    page.frameLocator(`iframe[title="${name}"]`).locator('#context')
+  try {
+    await page.goto(host.origin)
+    await page.waitForFunction(() => 'Pulse' in window)
+    await expect(page.getByRole('button', { name: 'Feedback' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Rate Fish & Chips' }).click()
+    const dish = page.getByRole('dialog', { name: 'How was the Fish & Chips?' })
+    await expect(dish).toBeVisible()
+    await expect(dish.locator('iframe')).toHaveAttribute(
+      'src',
+      /\/embed\/pk_no_button_test\?heading=How%20was%20the%20Fish%20%26%20Chips%3F$/,
+    )
+    await expect(sentContext('How was the Fish & Chips?')).toHaveText(
+      JSON.stringify({ rating: 'dish', dish: 'Fish & Chips' }),
+    )
+    await dish.getByRole('button', { name: 'Close' }).click()
+    await expect(dish).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Rate Fish & Chips' }),
+    ).toBeFocused()
+
+    // The venue button keeps the default title, and the dish is gone.
+    await page.getByRole('button', { name: 'Rate the venue' }).click()
+    const venue = page.getByRole('dialog', { name: 'How was your visit?' })
+    await expect(venue).toBeVisible()
+    await expect(sentContext('How was your visit?')).toHaveText(
+      JSON.stringify({ order_id: 'o_981' }),
+    )
+
+    // Opening a dish while the venue panel is open swaps the panel.
+    await page.evaluate(() =>
+      (
+        window as unknown as { Pulse: { open: (o: object) => void } }
+      ).Pulse.open({
+        heading: 'How was the Ribeye?',
+        context: { dish: 'Ribeye' },
+      }),
+    )
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(sentContext('How was the Ribeye?')).toHaveText(
+      JSON.stringify({ dish: 'Ribeye' }),
+    )
+    await page
+      .getByRole('dialog', { name: 'How was the Ribeye?' })
+      .getByRole('button', { name: 'Close' })
+      .click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(
+      page.getByRole('button', { name: 'Rate the venue' }),
+    ).toBeFocused()
+  } finally {
+    host.server.close()
+  }
+})

@@ -260,6 +260,7 @@ export const widgetDocs = (appUrl: string): Array<DocSection> => [
           '`data-color`: `auto` (default) is black or white, whichever stands out against the page background, read from `<html>`, `<body>` or a full-page wrapper. It switches when your site changes theme on `<html>` or `<body>`. Any CSS colour also works, and the text turns black or white to stay readable.',
           '`data-position`: `right` (default) or `left`.',
           '`data-heading`: the title above the recorder, up to 120 characters. Default: the question from your feedback page settings.',
+          '`data-button`: `none` adds no floating button. Open the panel from your own buttons with `Pulse.open()`.',
         ],
       },
       {
@@ -292,6 +293,18 @@ PulseQueue.push(['setContext', { appVersion: '3.1.0', plan: 'pro' }])`,
       {
         kind: 'text',
         text: 'Once loaded, `window.Pulse` has the same calls plus `Pulse.open()` and `Pulse.close()`, so your own "Send feedback" link can open the panel.',
+      },
+      {
+        kind: 'text',
+        text: '`Pulse.open({ heading, context })` sets both for that opening only: `heading` titles the panel, and `context` replaces what `setContext` set. Several buttons on one page can each ask their own question:',
+      },
+      {
+        kind: 'code',
+        language: 'js',
+        code: `Pulse.open({
+  heading: 'How was the Fish & Chips?',
+  context: { rating: 'dish', dish: 'Fish & Chips' },
+})`,
       },
     ],
   },
