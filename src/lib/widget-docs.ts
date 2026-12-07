@@ -261,6 +261,8 @@ export const widgetDocs = (appUrl: string): Array<DocSection> => [
           '`data-position`: `right` (default) or `left`.',
           '`data-heading`: the title above the recorder, up to 120 characters. Default: the question from your feedback page settings.',
           '`data-button`: `none` adds no floating button. Open the panel from your own buttons with `Pulse.open()`.',
+          "`data-lang`: the recorder's language, `en` or `de`. Default: the page's `<html lang>`, read each time the panel opens. Other languages get English.",
+          '`data-theme`: `light`, `dark`, or `auto` (default): a `dark` or `light` class or `data-theme` on `<html>` if the page has one, otherwise the colour behind the panel.',
         ],
       },
       {

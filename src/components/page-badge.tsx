@@ -12,11 +12,14 @@ export function PageBadge({
   className,
   logoClassName,
   newTab = false,
+  privacy = (label) => (label ? `${label} privacy` : 'Privacy'),
 }: {
   badge: Badge
   className: string
   logoClassName: string
   newTab?: boolean
+  /** The privacy link's text, in the page's language. */
+  privacy?: (label: string | null) => string
 }) {
   const linkProps = newTab ? { target: '_blank', rel: 'noreferrer' } : {}
   const poweredBy = (
@@ -29,7 +32,7 @@ export function PageBadge({
   if (badge.mode === 'none') {
     return badge.privacyUrl ? (
       <a href={badge.privacyUrl} className={className} {...linkProps}>
-        {badge.label ? `${badge.label} privacy` : 'Privacy'}
+        {privacy(badge.label)}
       </a>
     ) : null
   }

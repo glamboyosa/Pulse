@@ -10,6 +10,10 @@
  *   data-position  "right" (default) or "left"
  *   data-heading   the panel's title (default: your question in Pulse settings)
  *   data-button    "none" adds no button: open the panel from your own buttons
+ *   data-lang      the recorder's language: "en", "de", or "auto" (default:
+ *                  the page's <html lang>, read at each opening; else English)
+ *   data-theme     "light", "dark", or "auto" (default): a dark or light class
+ *                  or data-theme on <html>, else the colour behind the panel
  *
  * API. Calls made before this script loads can be queued:
  *   window.PulseQueue = window.PulseQueue || []
@@ -50,6 +54,8 @@
   var defaultHeading = option('heading').slice(0, 120)
   var heading = defaultHeading
   var noButton = option('button') === 'none'
+  var langOption = option('lang')
+  var themeOption = option('theme').toLowerCase()
   // With no button of ours, focus goes back to whatever opened the panel.
   var opener = null
   var user = {}
@@ -58,6 +64,9 @@
   var openContext = null
   var panel = null
   var frame = null
+  // The recorder's address when the panel was built: its heading, language
+  // and theme.
+  var builtAddress = ''
   var shown = false
   var builtNarrow = false
   // The panel's height, fitted to the recorder once the frame reports it.
@@ -138,6 +147,25 @@
     }
     var pixel = pen.getImageData(0, 0, 1, 1).data
     return (0.299 * pixel[0] + 0.587 * pixel[1] + 0.114 * pixel[2]) / 255 < 0.5
+  }
+
+  // Read at each opening: sites switch language and theme without reloading.
+  var language = function () {
+    return langOption && langOption !== 'auto'
+      ? langOption
+      : document.documentElement.lang || 'en'
+  }
+  var theme = function () {
+    if (themeOption === 'light' || themeOption === 'dark') return themeOption
+    // A theme class on <html> is the site's own word for it. Reading pixels
+    // could be fooled by a modal's dim backdrop when opened from a dialog.
+    var root = document.documentElement
+    var named = (root.className + ' ' + (root.getAttribute('data-theme') || ''))
+      .toLowerCase()
+      .split(/\s+/)
+    if (named.indexOf('dark') !== -1) return 'dark'
+    if (named.indexOf('light') !== -1) return 'light'
+    return pageIsDark() ? 'dark' : 'light'
   }
 
   var colors = function () {
@@ -308,9 +336,28 @@
     panel.style.height = 'min(' + fitted + 'px,620px,' + limit + ')'
   }
 
+  var address = function () {
+    return (
+      pulseOrigin +
+      '/embed/' +
+      encodeURIComponent(key) +
+      '?lang=' +
+      encodeURIComponent(language()) +
+      '&theme=' +
+      theme() +
+      (heading ? '&heading=' + encodeURIComponent(heading) : '')
+    )
+  }
+
   // Built hidden when the visitor heads for the button, so the recorder has
   // loaded by the time they click. Hidden, it can't be seen, focused or read.
   var build = function () {
+    builtAddress = address()
+    // The dark paper matches the recorder's background, shown while it loads.
+    var look =
+      theme() === 'dark'
+        ? { paper: '#14110e', ink: '#f1eee7', shadow: 'rgba(255,255,255,.35)' }
+        : { paper: '#ffffff', ink: '#111111', shadow: '#111111' }
     panel = document.createElement('div')
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('data-turbo-temporary', '')
@@ -319,8 +366,15 @@
     builtNarrow = narrow
     panel.style.cssText =
       reset +
-      'position:fixed;z-index:2147483001;background:#fff;color:#111;' +
-      'border:2px solid #111;box-shadow:4px 4px 0 #111;display:block;' +
+      'position:fixed;z-index:2147483001;background:' +
+      look.paper +
+      ';color:' +
+      look.ink +
+      ';border:2px solid ' +
+      look.ink +
+      ';box-shadow:4px 4px 0 ' +
+      look.shadow +
+      ';display:block;' +
       'visibility:hidden;' +
       (narrow
         ? 'left:8px;right:8px;bottom:8px;top:auto;height:calc(100vh - 16px);' +
@@ -333,24 +387,27 @@
 
     var close = document.createElement('button')
     close.type = 'button'
-    close.setAttribute('aria-label', 'Close')
+    close.setAttribute(
+      'aria-label',
+      language().toLowerCase().split(/[-_]/)[0] === 'de'
+        ? 'Schließen'
+        : 'Close',
+    )
     close.textContent = '×'
     close.style.cssText =
       reset +
       'position:absolute;top:6px;right:8px;left:auto;bottom:auto;z-index:1;' +
       'width:44px;height:44px;padding:0;border:0;background:transparent;' +
-      'color:#111;font:700 24px/1 system-ui,sans-serif;cursor:pointer;' +
+      'color:' +
+      look.ink +
+      ';font:700 24px/1 system-ui,sans-serif;cursor:pointer;' +
       'visibility:inherit'
     close.addEventListener('click', function () {
       api.close()
     })
 
     frame = document.createElement('iframe')
-    frame.src =
-      pulseOrigin +
-      '/embed/' +
-      encodeURIComponent(key) +
-      (heading ? '?heading=' + encodeURIComponent(heading) : '')
+    frame.src = builtAddress
     frame.title = heading || label
     frame.setAttribute('allow', 'microphone')
     frame.style.cssText =
@@ -397,18 +454,19 @@
           ? options.context
           : null
       if (!shown) opener = document.activeElement
-      // The heading is part of the recorder's address, and the window may
-      // have narrowed since the panel was warmed: either way, build it anew.
+      heading = wanted
+      // A new heading, language or theme changes the recorder's address, and
+      // the window may have narrowed since the panel was warmed: either way,
+      // build it anew.
       if (
         panel &&
-        (wanted !== heading ||
+        (address() !== builtAddress ||
           (!shown && builtNarrow !== window.innerWidth < 480))
       ) {
         panel.remove()
         panel = frame = null
         shown = false
       }
-      heading = wanted
       warm()
       sendContext()
       shown = true

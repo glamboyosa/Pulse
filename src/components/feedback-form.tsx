@@ -15,13 +15,10 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { CustomerVoucher } from '@/components/customer-voucher'
 import { TurnstileWidget } from '@/components/turnstile-widget'
+import { RECORDER_COPY, type RecorderLanguage } from '@/lib/recorder-copy'
 import { MAX_CONTEXT_LENGTH } from '@/lib/widget-limits'
 
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
-const STILL_CHECKING =
-  'One moment, we’re checking you’re not a bot. Try sending again in a few seconds.'
-const CHECK_FAILED =
-  'We couldn’t run the check that stops bots. If you use an ad or tracker blocker, allow this page, then try again.'
 
 const MAX_SECONDS = 120
 
@@ -137,6 +134,7 @@ export function FeedbackForm({
   googleReviewUrl,
   widget,
   test,
+  language = 'en',
 }: {
   businessId: string
   /** The spot slug from the QR link, sent with the recording. */
@@ -149,7 +147,9 @@ export function FeedbackForm({
   widget?: { key: string }
   /** The owner's test link: the note is free, even with no pulses left. */
   test?: string
+  language?: RecorderLanguage
 }) {
+  const copy = RECORDER_COPY[language]
   const accentStyle = { backgroundColor: accent, color: '#ffffff' }
   const [stage, setStage] = useState<Stage>({ name: 'loading' })
   // The owner's voucher offer, if they give one. Not in the widget.
@@ -331,9 +331,7 @@ export function FeedbackForm({
     try {
       recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {})
     } catch {
-      fallbackToTyping(
-        "This browser can't record audio, so type your feedback instead.",
-      )
+      fallbackToTyping(copy.cantRecord)
       return
     }
     const chunks: Array<Blob> = []
@@ -363,9 +361,7 @@ export function FeedbackForm({
     try {
       recorder.start()
     } catch {
-      fallbackToTyping(
-        "Recording couldn't start here, so type your feedback instead.",
-      )
+      fallbackToTyping(copy.couldntStart)
       return
     }
     setStage({ name: 'recording', stream })
@@ -380,7 +376,7 @@ export function FeedbackForm({
   const submitText = async () => {
     if (text.trim().length < 3 || sendingText) return
     if (turnstileSiteKey && !turnstileToken) {
-      setError(turnstileFailed ? CHECK_FAILED : STILL_CHECKING)
+      setError(turnstileFailed ? copy.checkFailed : copy.stillChecking)
       return
     }
     setError(null)
@@ -411,12 +407,13 @@ export function FeedbackForm({
     }
     const { error: reason } = ((await response?.json().catch(() => ({}))) ??
       {}) as { error?: string }
+    // The server's reasons are in English: elsewhere, the general message.
     setError(
       response?.status === 429
-        ? 'Lots of feedback from this connection just now. Please try again in a few minutes.'
-        : response?.status === 400 && reason
+        ? copy.tooMany
+        : response?.status === 400 && reason && language === 'en'
           ? reason
-          : "Your feedback didn't send. Please try again.",
+          : copy.textNotSent,
     )
     // Leave the stage as it was, so a refused microphone keeps the toggle.
     setSendingText(false)
@@ -430,7 +427,7 @@ export function FeedbackForm({
     }
     if (stage.name !== 'recorded') return
     if (turnstileSiteKey && !turnstileToken) {
-      setError(turnstileFailed ? CHECK_FAILED : STILL_CHECKING)
+      setError(turnstileFailed ? copy.checkFailed : copy.stillChecking)
       return
     }
     setError(null)
@@ -468,15 +465,13 @@ export function FeedbackForm({
       }
       setError(
         response.status === 429
-          ? 'Lots of feedback from this connection just now. Please try again in a few minutes.'
-          : response.status === 400 && reason
+          ? copy.tooMany
+          : response.status === 400 && reason && language === 'en'
             ? reason
-            : "Your recording didn't send. Please try again.",
+            : copy.recordingNotSent,
       )
     } catch {
-      setError(
-        "Your recording didn't send. Check your connection and try again.",
-      )
+      setError(copy.offline)
     }
     setStage({ ...stage, name: 'recorded' })
   }
@@ -488,11 +483,9 @@ export function FeedbackForm({
           <Check className="w-10 h-10" strokeWidth={3} />
         </div>
         <h2 ref={outcomeRef} tabIndex={-1} className="text-3xl font-black mb-4">
-          Thank you!
+          {copy.thanks}
         </h2>
-        <p className="text-lg font-semibold leading-relaxed">
-          Your feedback is on its way. Thanks for taking the time.
-        </p>
+        <p className="text-lg font-semibold leading-relaxed">{copy.onItsWay}</p>
         {thankYouMessage && (
           <p className="mt-6 border-2 border-dashed border-foreground p-4 text-xl font-black">
             {thankYouMessage}
@@ -508,7 +501,7 @@ export function FeedbackForm({
             rel="noreferrer"
             className="mt-6 inline-flex items-center gap-2 border-2 border-foreground bg-card px-5 py-3 font-bold shadow-brutal-sm"
           >
-            Leave a Google review too
+            {copy.googleReview}
           </a>
         )}
       </Card>
@@ -519,11 +512,10 @@ export function FeedbackForm({
     return (
       <Card className={`${cardClass} text-center`}>
         <h2 ref={outcomeRef} tabIndex={-1} className="text-2xl font-black mb-3">
-          Not taking feedback right now
+          {copy.notAcceptingTitle}
         </h2>
         <p className="font-semibold text-muted-foreground">
-          This business isn&apos;t collecting voice feedback at the moment.
-          Please let a member of staff know.
+          {copy.notAcceptingBody}
         </p>
       </Card>
     )
@@ -534,14 +526,14 @@ export function FeedbackForm({
   const nameField = (
     <div className="space-y-2">
       <Label htmlFor="name" className="text-sm font-bold uppercase">
-        Your name (optional)
+        {copy.nameLabel}
       </Label>
       <Input
         id="name"
         type="text"
         autoComplete="given-name"
         maxLength={80}
-        placeholder="Leave blank to stay anonymous"
+        placeholder={copy.namePlaceholder}
         value={name}
         onChange={(e) => setName(e.target.value)}
         className="border-2 border-foreground font-semibold text-base"
@@ -553,7 +545,7 @@ export function FeedbackForm({
   const contactField = (
     <div className="space-y-2">
       <Label htmlFor="contact" className="text-sm font-bold uppercase">
-        Want a reply? Your email (optional)
+        {copy.contactLabel}
       </Label>
       <Input
         id="contact"
@@ -571,8 +563,7 @@ export function FeedbackForm({
         id="contact-hint"
         className="text-sm font-semibold text-muted-foreground"
       >
-        Only used for the team&apos;s reply. They won&apos;t see your address
-        unless you write back.
+        {copy.contactHint}
       </p>
     </div>
   )
@@ -586,20 +577,20 @@ export function FeedbackForm({
     ? ''
     : typing
       ? sendingText
-        ? 'Sending…'
+        ? copy.sending
         : ''
       : stage.name === 'asking'
-        ? 'Allow the microphone to start.'
+        ? `${copy.allowMicrophone}.`
         : stage.name === 'recording'
           ? MAX_SECONDS - elapsed <= 30
-            ? '30 seconds left.'
-            : `Recording. It stops on its own at ${formatTime(MAX_SECONDS)}.`
+            ? copy.secondsLeft
+            : copy.recordingStarted(formatTime(MAX_SECONDS))
           : stage.name === 'recorded'
-            ? `Recorded ${formatTime(stage.seconds)}.`
+            ? copy.recorded(formatTime(stage.seconds))
             : stage.name === 'sending'
-              ? 'Sending…'
+              ? copy.sending
               : stage.name === 'denied'
-                ? 'Microphone is blocked.'
+                ? `${copy.blockedTitle}.`
                 : ''
 
   return (
@@ -609,7 +600,7 @@ export function FeedbackForm({
           {offer && (
             <p className="border-2 border-dashed border-foreground px-4 py-3 text-center">
               <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                For your feedback, good or bad
+                {copy.offerLabel}
               </span>
               <span className="text-lg font-black">{offer}</span>
             </p>
@@ -618,7 +609,7 @@ export function FeedbackForm({
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="typed" className="text-sm font-bold uppercase">
-                  Your feedback
+                  {copy.typedLabel}
                 </Label>
                 <textarea
                   ref={typedRef}
@@ -627,7 +618,7 @@ export function FeedbackForm({
                   onChange={(e) => setText(e.target.value)}
                   maxLength={2000}
                   rows={6}
-                  placeholder="What went well, and what could be better?"
+                  placeholder={copy.typedPlaceholder}
                   aria-describedby={
                     error ? 'typed-hint feedback-error' : 'typed-hint'
                   }
@@ -639,7 +630,7 @@ export function FeedbackForm({
                 id="typed-hint"
                 className="text-sm font-semibold text-muted-foreground"
               >
-                At least 3 characters, up to 2,000.
+                {copy.typedHint}
               </p>
               {nameField}
               {contactField}
@@ -654,7 +645,7 @@ export function FeedbackForm({
                 style={accentStyle}
               >
                 <Send className="w-5 h-5 mr-2" />
-                {sendingText ? 'SENDING…' : 'SEND FEEDBACK'}
+                {sendingText ? copy.sendingButton : copy.send}
               </Button>
             </div>
           ) : (
@@ -667,13 +658,13 @@ export function FeedbackForm({
                       tabIndex={-1}
                       className="mb-3 text-sm font-bold uppercase tracking-wider"
                     >
-                      Listen back before you send
+                      {copy.listenBack}
                     </p>
                     <audio
                       src={stage.url}
                       controls
                       className="w-full"
-                      aria-label="Your recording"
+                      aria-label={copy.yourRecording}
                     />
                     <Button
                       type="button"
@@ -683,7 +674,7 @@ export function FeedbackForm({
                       className="mt-3 font-bold"
                     >
                       <RotateCcw className="size-4" />
-                      Record again
+                      {copy.recordAgain}
                     </Button>
                   </>
                 ) : (
@@ -704,10 +695,10 @@ export function FeedbackForm({
                       aria-disabled={stage.name === 'asking' || undefined}
                       aria-label={
                         stage.name === 'recording'
-                          ? 'Stop recording'
+                          ? copy.stopRecording
                           : stage.name === 'denied'
-                            ? 'Try recording again'
-                            : 'Start recording'
+                            ? copy.retryRecording
+                            : copy.startRecording
                       }
                       className="relative flex size-28 cursor-pointer items-center justify-center rounded-full border-2 border-foreground shadow-brutal transition-transform duration-150 ease-out active:translate-x-[3px] active:translate-y-[3px] active:shadow-none before:absolute before:-inset-0.5 before:rounded-full active:before:-translate-x-[3px] active:before:-translate-y-[3px] disabled:cursor-wait disabled:opacity-60 aria-disabled:cursor-wait aria-disabled:opacity-60"
                       style={
@@ -744,30 +735,27 @@ export function FeedbackForm({
                           {formatTime(elapsed)}
                         </p>
                         <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                          Recording… stops on its own at{' '}
-                          {formatTime(MAX_SECONDS)}
+                          {copy.recordingHint(formatTime(MAX_SECONDS))}
                         </p>
                       </>
                     ) : stage.name === 'denied' ? (
                       <>
                         <p className="mt-5 text-lg font-bold">
-                          Microphone is blocked
+                          {copy.blockedTitle}
                         </p>
                         <p className="mt-1 max-w-[36ch] text-sm font-semibold text-muted-foreground">
-                          Allow microphone access for this site in your browser
-                          settings and try again, or type your feedback instead.
+                          {copy.blockedBody}
                         </p>
                       </>
                     ) : (
                       <>
                         <p className="mt-5 text-lg font-bold">
                           {stage.name === 'asking'
-                            ? 'Allow the microphone to start'
-                            : 'Tap to record'}
+                            ? copy.allowMicrophone
+                            : copy.tapToRecord}
                         </p>
                         <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                          Up to {MAX_SECONDS / 60} minutes. No app or account
-                          needed.
+                          {copy.limits(MAX_SECONDS / 60)}
                         </p>
                       </>
                     )}
@@ -785,7 +773,7 @@ export function FeedbackForm({
                   style={accentStyle}
                 >
                   <Send className="w-5 h-5 mr-2" />
-                  {stage.name === 'sending' ? 'SENDING…' : 'SEND FEEDBACK'}
+                  {stage.name === 'sending' ? copy.sendingButton : copy.send}
                 </Button>
               )}
             </>
@@ -801,7 +789,7 @@ export function FeedbackForm({
               }}
               className="w-full text-center font-bold underline underline-offset-4"
             >
-              {typing ? 'Record a voice note instead' : 'Prefer to type?'}
+              {typing ? copy.switchToVoice : copy.switchToTyping}
             </button>
           )}
 
@@ -814,7 +802,7 @@ export function FeedbackForm({
                 if (!token) return
                 setTurnstileFailed(false)
                 setError((current) =>
-                  current === STILL_CHECKING || current === CHECK_FAILED
+                  current === copy.stillChecking || current === copy.checkFailed
                     ? null
                     : current,
                 )
@@ -834,7 +822,7 @@ export function FeedbackForm({
               {error}
             </p>
           )}
-          {error === CHECK_FAILED && (
+          {error === copy.checkFailed && (
             <button
               type="button"
               onClick={(event) => {
@@ -848,7 +836,7 @@ export function FeedbackForm({
               }}
               className="font-bold underline underline-offset-4"
             >
-              Try the check again
+              {copy.tryCheckAgain}
             </button>
           )}
           <p role="status" className="sr-only">
@@ -857,11 +845,11 @@ export function FeedbackForm({
         </div>
       </Card>
       <p className="text-center text-sm font-semibold text-muted-foreground mt-6">
-        Your feedback goes only to this business, and is processed by AI.{' '}
+        {copy.privacyNote}{' '}
         {/* Full document navigation so WebView/iframe embeds hand off /privacy cleanly. */}
         {/* oxlint-disable-next-line nextjs/no-html-link-for-pages */}
         <a href="/privacy#customers" className="underline underline-offset-4">
-          Privacy
+          {copy.privacy}
         </a>
       </p>
     </form>

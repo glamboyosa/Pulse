@@ -466,7 +466,7 @@ test('with no button of its own, the host page opens the panel per dish, each wi
     await expect(dish).toBeVisible()
     await expect(dish.locator('iframe')).toHaveAttribute(
       'src',
-      /\/embed\/pk_no_button_test\?heading=How%20was%20the%20Fish%20%26%20Chips%3F$/,
+      /\/embed\/pk_no_button_test\?lang=en&theme=light&heading=How%20was%20the%20Fish%20%26%20Chips%3F$/,
     )
     await expect(sentContext('How was the Fish & Chips?')).toHaveText(
       JSON.stringify({ rating: 'dish', dish: 'Fish & Chips' }),
@@ -506,6 +506,165 @@ test('with no button of its own, the host page opens the panel per dish, each wi
     await expect(
       page.getByRole('button', { name: 'Rate the venue' }),
     ).toBeFocused()
+  } finally {
+    host.server.close()
+  }
+})
+
+test('the panel follows the page language and theme at each opening', async ({
+  page,
+}) => {
+  const host = await serveSite(
+    () => `<!doctype html><html lang="de"><title>Bestellen</title>
+      <body style="margin:0;min-height:100vh;background:rgb(12,13,14)">
+      <button id="venue">Bewerten</button>
+      <script src="${test.info().project.use.baseURL}/widget.js" data-key="pk_follow_test" data-button="none" async></script>`,
+  )
+  await page.route('**/embed/pk_follow_test*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+  )
+  const open = () =>
+    page.evaluate(() =>
+      (window as unknown as { Pulse: { open: () => void } }).Pulse.open(),
+    )
+  try {
+    await page.goto(host.origin)
+    await page.waitForFunction(() => 'Pulse' in window)
+    await open()
+    const panel = page.getByRole('dialog')
+    await expect(panel.locator('iframe')).toHaveAttribute(
+      'src',
+      /\/embed\/pk_follow_test\?lang=de&theme=dark$/,
+    )
+    await expect(panel).toHaveCSS('background-color', 'rgb(20, 17, 14)')
+    await panel.getByRole('button', { name: 'Schließen' }).click()
+
+    // The guest switches the site to English and light, without a reload.
+    await page.evaluate(() => {
+      document.documentElement.lang = 'en'
+      document.body.style.background = '#fff'
+    })
+    await open()
+    await expect(panel.locator('iframe')).toHaveAttribute(
+      'src',
+      /\/embed\/pk_follow_test\?lang=en&theme=light$/,
+    )
+    await expect(panel).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+
+    // Opening again with nothing changed keeps the loaded recorder.
+    await panel
+      .locator('iframe')
+      .evaluate((frame) => frame.setAttribute('data-first', ''))
+    await open()
+    await expect(panel.locator('iframe[data-first]')).toHaveCount(1)
+
+    // Opening again while the panel is open picks up a switch.
+    await page.evaluate(() => {
+      document.documentElement.lang = 'de'
+    })
+    await open()
+    await expect(page.getByRole('dialog')).toHaveCount(1)
+    await expect(panel.locator('iframe')).toHaveAttribute(
+      'src',
+      /\?lang=de&theme=light$/,
+    )
+  } finally {
+    host.server.close()
+  }
+})
+
+test('the snippet can fix the language and theme', async ({ page }) => {
+  const host = await serveSite(
+    () => `<!doctype html><html lang="fr"><title>Order</title>
+      <script src="${test.info().project.use.baseURL}/widget.js" data-key="pk_fixed_test" data-lang="de" data-theme="dark" async></script>`,
+  )
+  await page.route('**/embed/pk_fixed_test*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+  )
+  try {
+    await page.goto(host.origin)
+    await page.getByRole('button', { name: 'Feedback' }).click()
+    await expect(page.getByRole('dialog').locator('iframe')).toHaveAttribute(
+      'src',
+      /\?lang=de&theme=dark$/,
+    )
+  } finally {
+    host.server.close()
+  }
+})
+
+test('a German guest on a dark page gets the recorder in German, dark', async ({
+  page,
+}) => {
+  const suffix = Date.now()
+  const key = `pk_e2e_german_${suffix}`
+  await db.query(
+    `insert into users (email, business_name, unique_code, is_verified, pulses_remaining, widget_key)
+     values ($1, $2, $3, true, 5, $4)`,
+    [
+      `e2e-german-${suffix}@example.test`,
+      `Test Cafe ${suffix}`,
+      `e2e-german-${suffix}`,
+      key,
+    ],
+  )
+  await page.goto(`/embed/${key}?lang=de-DE&theme=dark`)
+  const main = page.locator('main')
+  await expect(main).toHaveAttribute('lang', 'de')
+  await expect(
+    page.getByRole('heading', { name: 'Wie war es bei uns?' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Aufnahme starten' }),
+  ).toBeVisible()
+  await expect(page.getByText('Zum Aufnehmen tippen')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Datenschutz' })).toBeVisible()
+  // Dark paper behind light ink, read as pixels (0 black, 1 white).
+  const { paper, ink } = await main.evaluate((element) => {
+    const pen = document.createElement('canvas').getContext('2d')!
+    const brightness = (color: string) => {
+      pen.fillStyle = color
+      pen.fillRect(0, 0, 1, 1)
+      const [r, g, b] = pen.getImageData(0, 0, 1, 1).data
+      return (r + g + b) / 765
+    }
+    const style = getComputedStyle(element)
+    return {
+      paper: brightness(style.backgroundColor),
+      ink: brightness(style.color),
+    }
+  })
+  expect(paper).toBeLessThan(0.15)
+  expect(ink).toBeGreaterThan(0.85)
+
+  // Other languages get English.
+  await page.goto(`/embed/${key}?lang=fr`)
+  await expect(page.locator('main')).toHaveAttribute('lang', 'en')
+  await expect(page.getByText('Tap to record')).toBeVisible()
+})
+
+test("a site's own theme class wins over a dim modal backdrop", async ({
+  page,
+}) => {
+  const host = await serveSite(
+    () => `<!doctype html><html lang="en" class="light"><title>Order</title>
+      <body style="margin:0;background:#fff">
+      <div style="position:fixed;inset:0;background:rgba(0,0,0,.6)"></div>
+      <script src="${test.info().project.use.baseURL}/widget.js" data-key="pk_backdrop_test" data-button="none" async></script>`,
+  )
+  await page.route('**/embed/pk_backdrop_test*', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+  )
+  try {
+    await page.goto(host.origin)
+    await page.waitForFunction(() => 'Pulse' in window)
+    await page.evaluate(() =>
+      (window as unknown as { Pulse: { open: () => void } }).Pulse.open(),
+    )
+    await expect(page.getByRole('dialog').locator('iframe')).toHaveAttribute(
+      'src',
+      /\?lang=en&theme=light$/,
+    )
   } finally {
     host.server.close()
   }
