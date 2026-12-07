@@ -16,6 +16,7 @@ import {
   PILOT_PULSES,
   createPartner,
   issueApiKey,
+  keyPrefixOf,
   partnerByContactEmail,
   partnerBySlug,
   revokeApiKey,
@@ -167,7 +168,7 @@ export const approvePartner = async (input: {
     })
   } catch (error) {
     // Nobody has seen this key, so drop it; the next approval click retries.
-    await revokeApiKey(partner.id, apiKey.slice(0, 'pk_live_'.length + 6))
+    await revokeApiKey(partner.id, keyPrefixOf(apiKey))
     throw new PartnerApprovalError(
       `${partner.name} is created, but the welcome email didn't send. Click approve again to retry.`,
       { cause: error },
@@ -194,12 +195,15 @@ export const handlePartnerRequest = async ({
   const sender = senderAddress(from)
   if (!sender || isRobotOrOurs(sender) || !isPartnerRequest(subject)) return
 
+  // Each send stands alone: a failed approval email still lets the reply go.
   if (env.SESSION_SECRET) {
     await sendPartnerApprovalRequest({
       to: founderEmail,
       from,
       subject,
       approveUrl: approvalUrl(from)!,
+    }).catch((error) => {
+      console.error('[partner request] approval email failed', error)
     })
   }
 
