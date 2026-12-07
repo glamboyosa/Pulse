@@ -4,7 +4,7 @@ type OrderOptions = {
   id?: string
   productId?: string | null
   externalId?: string | null
-  email?: string
+  email?: string | null
   totalAmount?: number
   taxAmount?: number
   refundedAmount?: number

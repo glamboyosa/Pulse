@@ -60,10 +60,9 @@ vi.mock('@/server/turnstile', () => ({
 }))
 
 const polar = vi.hoisted(() => ({ create: vi.fn() }))
-vi.mock('@polar-sh/sdk', () => ({
-  Polar: vi
-    .fn()
-    .mockImplementation(() => ({ checkouts: { create: polar.create } })),
+vi.mock('@polar-sh/sdk/2026-10', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createPolar: vi.fn(() => ({ checkouts: { create: polar.create } })),
 }))
 
 const base = 'https://pulse.test/api'
@@ -416,9 +415,9 @@ describe('checkout', () => {
     expect(await response.json()).toEqual({ url: 'https://polar.test/c/1' })
     const args = polar.create.mock.calls[0][0]
     expect(Object.values(args.prices)[0]).toEqual([
-      { amountType: 'fixed', priceAmount: 1600, priceCurrency: 'usd' },
+      { amount_type: 'fixed', price_amount: 1600, price_currency: 'usd' },
     ])
-    expect(args.externalCustomerId).toBe(owner.id)
+    expect(args.external_customer_id).toBe(owner.id)
   })
 })
 
@@ -474,6 +473,27 @@ describe('Polar webhook', () => {
 
   it('acknowledges events it does not act on', async () => {
     expect((await deliver('order.created', orderPayload())).status).toBe(200)
+  })
+
+  it('acknowledges a signed event type this API version does not know', async () => {
+    expect((await deliver('some.future_event', {})).status).toBe(200)
+    expect(
+      (await deliver('some.future_event', {}, 'wrong-secret')).status,
+    ).toBe(403)
+  })
+
+  it('credits an order with no customer email by the owner id', async () => {
+    const owner = await createBusiness({ pulsesRemaining: 0 })
+    const response = await deliver(
+      'order.paid',
+      orderPayload({
+        externalId: owner.id,
+        email: null,
+        metadata: { pulses: '25' },
+      }),
+    )
+    expect(response.status).toBe(200)
+    expect(await pulsesOf(owner.id)).toBe(25)
   })
 })
 

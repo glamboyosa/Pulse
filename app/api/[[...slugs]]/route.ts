@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia'
-import { WebhookVerificationError, validateEvent } from '@polar-sh/sdk/webhooks'
+import { webhooks } from '@polar-sh/sdk/2026-10'
 import { and, eq } from 'drizzle-orm'
 import { after } from 'next/server'
 
@@ -24,6 +24,7 @@ import {
   CheckoutError,
   createCheckout,
   creditPaidOrder,
+  paidOrder,
   polarEnvironment,
   polarWebhookSecret,
   refundOrder,
@@ -684,23 +685,27 @@ const app = new Elysia({ prefix: '/api' })
     if (!secret) return json(500, { error: 'Webhook secret not configured' })
 
     const body = await request.text()
-    let event: ReturnType<typeof validateEvent>
+    let event: webhooks.WebhookPayload
     try {
-      event = validateEvent(
+      event = await webhooks.validateEvent(
         body,
         Object.fromEntries(request.headers.entries()),
         secret,
       )
     } catch (error) {
-      if (error instanceof WebhookVerificationError) {
+      if (error instanceof webhooks.PolarWebhookVerificationError) {
         return json(403, { error: 'Invalid signature' })
+      }
+      // Signed by Polar, but an event this API version doesn't describe.
+      if (error instanceof webhooks.PolarWebhookUnknownTypeError) {
+        return { received: true }
       }
       throw error
     }
 
     // Errors below return 500 so Polar retries; both handlers are idempotent.
     if (event.type === 'order.paid') {
-      const result = await creditPaidOrder(event.data)
+      const result = await creditPaidOrder(paidOrder(event.data))
       if (result.status === 'unmatched') {
         console.error('[polar] could not credit order', {
           orderId: event.data.id,
@@ -708,7 +713,7 @@ const app = new Elysia({ prefix: '/api' })
         })
       }
     } else if (event.type === 'order.refunded') {
-      await refundOrder(event.data)
+      await refundOrder(paidOrder(event.data))
     }
     return { received: true }
   })

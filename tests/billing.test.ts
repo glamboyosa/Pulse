@@ -77,11 +77,11 @@ describe('createCheckout', () => {
     const product = '1d502f05-c411-49f8-8f27-83e7b6e7e515'
     expect(args.products).toEqual([product])
     expect(args.prices[product]).toEqual([
-      { amountType: 'fixed', priceAmount: 900, priceCurrency: 'usd' },
+      { amount_type: 'fixed', price_amount: 900, price_currency: 'usd' },
     ])
-    expect(args.externalCustomerId).toBe(user.id)
+    expect(args.external_customer_id).toBe(user.id)
     expect(args.metadata).toEqual({ pulses: '25', userId: user.id })
-    expect(args.successUrl).toMatch(
+    expect(args.success_url).toMatch(
       /^https:\/\/pulse\.test\/dashboard\?payment=success&after=\d+$/,
     )
   })
@@ -99,7 +99,7 @@ describe('createCheckout', () => {
     const product = CREDITS_PRODUCTION
     expect(args.products).toEqual([product])
     expect(args.prices[product]).toEqual([
-      { amountType: 'fixed', priceAmount: 1920, priceCurrency: 'usd' },
+      { amount_type: 'fixed', price_amount: 1920, price_currency: 'usd' },
     ])
     expect(args.metadata.pulses).toBe('60')
   })
@@ -114,7 +114,7 @@ describe('createCheckout', () => {
     )
     const args = create.mock.calls[0][0]
     expect(args.products).toEqual([STARTER_PRODUCTION])
-    expect(args.prices[STARTER_PRODUCTION][0].priceAmount).toBe(400)
+    expect(args.prices[STARTER_PRODUCTION][0].price_amount).toBe(400)
   })
 
   it('sells a pack without a catalogue product as Pulse credits', async () => {
@@ -127,7 +127,7 @@ describe('createCheckout', () => {
     )
     const args = create.mock.calls[0][0]
     expect(args.products).toEqual([CREDITS_PRODUCTION])
-    expect(args.prices[CREDITS_PRODUCTION][0].priceAmount).toBe(12000)
+    expect(args.prices[CREDITS_PRODUCTION][0].price_amount).toBe(12000)
     expect(args.metadata.pulses).toBe('500')
   })
 
@@ -438,7 +438,7 @@ describe('customerPortalUrl', () => {
   it("opens Polar's portal for the owner's external id and returns to billing", async () => {
     const create = vi
       .fn()
-      .mockResolvedValue({ customerPortalUrl: 'https://polar.test/portal' })
+      .mockResolvedValue({ customer_portal_url: 'https://polar.test/portal' })
 
     const url = await customerPortalUrl('owner-id', {
       customerSessions: { create },
@@ -446,8 +446,8 @@ describe('customerPortalUrl', () => {
 
     expect(url).toBe('https://polar.test/portal')
     expect(create).toHaveBeenCalledWith({
-      externalCustomerId: 'owner-id',
-      returnUrl: 'https://pulse.test/dashboard/billing',
+      external_customer_id: 'owner-id',
+      return_url: 'https://pulse.test/dashboard/billing',
     })
   })
 })
