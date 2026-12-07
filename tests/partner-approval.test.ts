@@ -29,6 +29,8 @@ describe('partner requests', () => {
     expect(isPartnerRequest('Re: Pulse partner')).toBe(false)
     expect(isPartnerRequest('Automatic reply: Pulse partner')).toBe(false)
     expect(isPartnerRequest('Question about my QR code')).toBe(false)
+    expect(isPartnerRequest('Undeliverable: Pulse partner')).toBe(false)
+    expect(isPartnerRequest('Abwesenheitsnotiz: Pulse partner')).toBe(false)
   })
 
   it('reads the sender and a starting name from the From header', () => {
@@ -110,6 +112,29 @@ describe('approvePartner', () => {
       token: partnerApprovalToken(email),
     })
     expect(partner.slug).toBe('test-platform-130-2')
+  })
+
+  it('drops the key when the welcome email fails, and a second click retries', async () => {
+    const email = 'ops@tp.example'
+    const token = partnerApprovalToken(email)
+    welcome.send.mockRejectedValueOnce(new Error('Resend is down'))
+    await expect(
+      approvePartner({ email, name: 'Test Platform 130', token }),
+    ).rejects.toThrow("didn't send")
+    const lostKey = welcome.send.mock.calls[0][0].apiKey
+    expect(await partnerForAuthorization(`Bearer ${lostKey}`)).toBeNull()
+
+    const retry = await approvePartner({
+      email,
+      name: 'Test Platform 130',
+      token,
+    })
+    expect(retry.created).toBe(true)
+    expect(retry.partner.pulsesRemaining).toBe(30)
+    const { apiKey } = welcome.send.mock.calls[1][0]
+    expect((await partnerForAuthorization(`Bearer ${apiKey}`))?.id).toBe(
+      retry.partner.id,
+    )
   })
 
   it('refuses a forged link', async () => {

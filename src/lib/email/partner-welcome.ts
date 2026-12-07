@@ -82,9 +82,49 @@ Pulse`
     to,
     replyTo: 'support@pulseapp.click',
     subject: 'We got your partner request',
+    // Tells other auto-responders not to answer this one.
+    headers: { 'Auto-Submitted': 'auto-replied' },
     text,
   })
   if (error) {
     throw new Error(`Failed to send partner request reply: ${error.message}`)
+  }
+}
+
+/**
+ * Sends the founder the approve button for a partner request, in its own
+ * email with no reply-to, apart from the forward of the request itself.
+ */
+export const sendPartnerApprovalRequest = async ({
+  to,
+  from,
+  subject,
+  approveUrl,
+}: {
+  to: string
+  from: string
+  subject: string
+  approveUrl: string
+}) => {
+  const { error } = await getResendClient().emails.send({
+    from: 'Pulse <support@pulseapp.click>',
+    to,
+    subject: `Partner request: ${from}`,
+    html: `<!DOCTYPE html>
+<html>
+  <body style="font-family: Arial, sans-serif; line-height: 1.6; color: #111; max-width: 560px; margin: 0 auto; padding: 24px;">
+    <p>${escapeHtml(from)} asked about partnering: “${escapeHtml(subject)}”. Their email is forwarded separately.</p>
+    <p><a href="${escapeHtml(approveUrl)}" style="display: inline-block; background: #F5D23A; color: #111; font-weight: bold; text-decoration: none; border: 2px solid #111; border-radius: 8px; padding: 10px 18px;">Approve as partner</a></p>
+    <p style="font-size: 13px; color: #666;">Approving gives them pilot pulses and an API key. Don't forward this email: the button works for anyone for 14 days.</p>
+  </body>
+</html>`,
+    text: `${from} asked about partnering: "${subject}". Their email is forwarded separately.
+
+Approve as partner: ${approveUrl}
+
+Approving gives them pilot pulses and an API key. Don't forward this email: the link works for anyone for 14 days.`,
+  })
+  if (error) {
+    throw new Error(`Failed to send partner approval request: ${error.message}`)
   }
 }

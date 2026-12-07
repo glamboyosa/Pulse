@@ -1,4 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { resetDatabase } from './support/db'
 
 const resendMocks = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -35,6 +37,9 @@ const sendWebhook = async (body = '{}') => {
     }),
   )
 }
+
+// Partner requests count their automatic replies in rate_limits.
+beforeEach(() => resetDatabase())
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -114,7 +119,7 @@ describe('POST /api/webhook/resend', () => {
     )
   })
 
-  it('adds an approve button to partner requests and tells the sender when to expect a reply', async () => {
+  it('sends the approve button in its own email and tells the sender when to expect a reply', async () => {
     vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test')
     resendMocks.verify.mockReturnValue({
       type: 'email.received',
@@ -132,13 +137,20 @@ describe('POST /api/webhook/resend', () => {
     resendMocks.send.mockResolvedValue({ data: { id: 'sent_1' }, error: null })
 
     expect((await sendWebhook()).status).toBe(200)
-    const [forwarded, reply] = resendMocks.send.mock.calls.map(([m]) => m)
-    expect(forwarded.html).toContain('/partner/approve?email=ops%40tp.example')
-    expect(forwarded.text).toContain('Approve as partner:')
+    const [forwarded, approval, reply] = resendMocks.send.mock.calls.map(
+      ([m]) => m,
+    )
+    // Replying to the forward must never hand the requester the link.
+    expect(forwarded.replyTo).toBe('Test Platform 130 <ops@tp.example>')
+    expect(forwarded.html).not.toContain('/partner/approve')
+    expect(approval.to).toBe('ogbemudiatimothy@gmail.com')
+    expect(approval.replyTo).toBeUndefined()
+    expect(approval.html).toContain('/partner/approve?email=ops%40tp.example')
     expect(reply).toEqual(
       expect.objectContaining({
         to: 'ops@tp.example',
         subject: 'We got your partner request',
+        headers: { 'Auto-Submitted': 'auto-replied' },
       }),
     )
     expect(reply.text).toContain('one business day')
@@ -163,6 +175,26 @@ describe('POST /api/webhook/resend', () => {
 
     expect((await sendWebhook()).status).toBe(200)
     expect(resendMocks.send).toHaveBeenCalledOnce()
-    expect(resendMocks.send.mock.calls[0][0].html).not.toContain('Approve')
+  })
+
+  it('ignores bounces from mail robots', async () => {
+    vi.stubEnv('RESEND_WEBHOOK_SECRET', 'whsec_test')
+    resendMocks.verify.mockReturnValue({
+      type: 'email.received',
+      data: {
+        email_id: 'em_bounce',
+        from: 'MAILER-DAEMON@mx.example',
+        to: ['support@pulseapp.click'],
+        subject: 'Pulse partner',
+      },
+    })
+    resendMocks.receivingGet.mockResolvedValue({
+      data: { html: '<p>Bounced</p>', text: 'Bounced' },
+      error: null,
+    })
+    resendMocks.send.mockResolvedValue({ data: { id: 'sent_1' }, error: null })
+
+    expect((await sendWebhook()).status).toBe(200)
+    expect(resendMocks.send).toHaveBeenCalledOnce()
   })
 })
