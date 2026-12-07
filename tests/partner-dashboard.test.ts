@@ -194,12 +194,12 @@ describe('partner pool checkout', () => {
     const product = '87b9fe15-5339-4b5c-a3d3-6fe6cca3cdfe'
     expect(args.products).toEqual([product])
     expect(args.prices[product]).toEqual([
-      { amountType: 'fixed', priceAmount: 11000, priceCurrency: 'usd' },
+      { amount_type: 'fixed', price_amount: 11000, price_currency: 'usd' },
     ])
     expect(args.metadata).toEqual({ pulses: '500', partnerId: partner.id })
-    expect(args.externalCustomerId).toBeUndefined()
-    expect(args.customerEmail).toBeUndefined()
-    expect(args.successUrl).toMatch(
+    expect(args.external_customer_id).toBeUndefined()
+    expect(args.customer_email).toBeUndefined()
+    expect(args.success_url).toMatch(
       /^https:\/\/pulse\.test\/partner\?payment=success&after=\d+$/,
     )
   })

@@ -1,4 +1,4 @@
-import { Polar } from '@polar-sh/sdk'
+import { createPolar, webhooks } from '@polar-sh/sdk/2026-10'
 import { and, desc, eq, gt, like, sql } from 'drizzle-orm'
 
 import type { PackId } from '@/lib/pricing'
@@ -66,14 +66,17 @@ export class CheckoutError extends Error {}
 
 export type CheckoutUser = { id: string; email: string; name: string }
 
-type CheckoutClient = Pick<Polar, 'checkouts'>
+// Pinned to one Polar API version, so a new default can't change behaviour
+// under us. Moving to a newer version is a deliberate change here.
+type PolarClient = ReturnType<typeof createPolar>
+type CheckoutClient = Pick<PolarClient, 'checkouts'>
 
-const defaultClient = (environment: PolarEnvironment): Polar => {
+const defaultClient = (environment: PolarEnvironment): PolarClient => {
   const accessToken = polarToken(environment)
   if (!accessToken) {
     throw new CheckoutError(`Polar ${environment} access token is not set`)
   }
-  return new Polar({ accessToken, server: environment })
+  return createPolar({ accessToken, environment })
 }
 
 /**
@@ -121,17 +124,21 @@ export const createCheckout = async (
     // PACKS and never from a catalogue price set in the Polar dashboard.
     prices: {
       [productId]: [
-        { amountType: 'fixed', priceAmount: priceCents, priceCurrency: 'usd' },
+        {
+          amount_type: 'fixed',
+          price_amount: priceCents,
+          price_currency: 'usd',
+        },
       ],
     },
-    externalCustomerId: user.id,
-    customerEmail: user.email,
-    customerName: user.name,
+    external_customer_id: user.id,
+    customer_email: user.email,
+    customer_name: user.name,
     metadata: { pulses: String(pulses), userId: user.id },
     // When the checkout started, so the dashboard can wait for this purchase
     // and not mistake an earlier one for it.
-    successUrl: `${appUrl}/dashboard?payment=success&after=${Date.now()}`,
-    returnUrl: `${appUrl}/buy-pulses`,
+    success_url: `${appUrl}/dashboard?payment=success&after=${Date.now()}`,
+    return_url: `${appUrl}/buy-pulses`,
   })
 
   return { url: checkout.url }
@@ -159,16 +166,16 @@ export const createPartnerCheckout = async (
     prices: {
       [productId]: [
         {
-          amountType: 'fixed',
-          priceAmount: pulses * PARTNER_PULSE_PRICE_CENTS,
-          priceCurrency: 'usd',
+          amount_type: 'fixed',
+          price_amount: pulses * PARTNER_PULSE_PRICE_CENTS,
+          price_currency: 'usd',
         },
       ],
     },
-    customerName: partner.name,
+    customer_name: partner.name,
     metadata: { pulses: String(pulses), partnerId: partner.id },
-    successUrl: `${appUrl}/partner?payment=success&after=${Date.now()}`,
-    returnUrl: `${appUrl}/partner`,
+    success_url: `${appUrl}/partner?payment=success&after=${Date.now()}`,
+    return_url: `${appUrl}/partner`,
   })
   return { url: checkout.url }
 }
@@ -182,8 +189,24 @@ export type PaidOrder = {
   netAmount: number
   refundedAmount: number
   metadata: Record<string, string | number | boolean>
-  customer: { externalId: string | null; email: string }
+  customer: { externalId: string | null; email: string | null }
 }
+
+/** The parts of a Polar webhook's order that crediting and refunds use. */
+export const paidOrder = (
+  order: webhooks.WebhookOrderPaidPayload['data'],
+): PaidOrder => ({
+  id: order.id,
+  productId: order.product_id,
+  totalAmount: order.total_amount,
+  netAmount: order.net_amount,
+  refundedAmount: order.refunded_amount,
+  metadata: order.metadata,
+  customer: {
+    externalId: order.customer.external_id ?? null,
+    email: order.customer.email ?? null,
+  },
+})
 
 const pulsesForOrder = (order: PaidOrder): number => {
   const fromMetadata = Number(order.metadata.pulses)
@@ -424,7 +447,7 @@ export const billingHistory = async (userId: string) => {
   }
 }
 
-type PortalClient = Pick<Polar, 'customerSessions'>
+type PortalClient = Pick<PolarClient, 'customerSessions'>
 
 /** Where owners sign in with their purchase email and a code from Polar. */
 export const PUBLIC_PORTAL: Record<PolarEnvironment, string> = {
@@ -441,8 +464,8 @@ export const customerPortalUrl = async (
   client: PortalClient = defaultClient(polarEnvironment()),
 ): Promise<string> => {
   const session = await client.customerSessions.create({
-    externalCustomerId: ownerId,
-    returnUrl: `${env.SERVER_URL || 'http://localhost:3000'}/dashboard/billing`,
+    external_customer_id: ownerId,
+    return_url: `${env.SERVER_URL || 'http://localhost:3000'}/dashboard/billing`,
   })
-  return session.customerPortalUrl
+  return session.customer_portal_url
 }
