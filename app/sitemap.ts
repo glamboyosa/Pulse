@@ -13,6 +13,7 @@ const PUBLIC_PATHS = [
   '/restaurants',
   '/compare/google-reviews',
   '/docs/widget',
+  '/docs/partners',
   '/about',
   '/privacy',
   '/terms',
