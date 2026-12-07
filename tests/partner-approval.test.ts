@@ -26,6 +26,8 @@ describe('partner requests', () => {
   it('treats new emails about partnering as requests, but not replies', () => {
     expect(isPartnerRequest('Pulse partner')).toBe(true)
     expect(isPartnerRequest('Partnership with Test Platform 130')).toBe(true)
+    expect(isPartnerRequest('Pulse Parrtner')).toBe(true)
+    expect(isPartnerRequest('PARTTNER request')).toBe(true)
     expect(isPartnerRequest('Re: Pulse partner')).toBe(false)
     expect(isPartnerRequest('Automatic reply: Pulse partner')).toBe(false)
     expect(isPartnerRequest('Question about my QR code')).toBe(false)

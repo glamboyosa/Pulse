@@ -33,7 +33,8 @@ const LINK_TTL_MS = 14 * DAY_MS
  * auto-replies and bounces are not, so our automatic answer can't start a loop.
  */
 export const isPartnerRequest = (subject: string) =>
-  /partner/i.test(subject) &&
+  // Doubled letters too: a real request came in as "Pulse Parrtner".
+  /p+a+r+t+n+e+r/i.test(subject) &&
   !/^\s*(re|aw|sv|fw|fwd|wg|tr)\s*:/i.test(subject) &&
   !/auto(matic)?[ -]?reply|out of office|abwesenheit|absence|undeliver|delivery (status|failure)|returned mail|mail delivery/i.test(
     subject,
