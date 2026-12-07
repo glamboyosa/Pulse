@@ -127,6 +127,7 @@ window.Pulse?.open({
 
 - \`context\` comes back under \`context.custom\` in \`GET /feedback\` and \`feedback.created\`. Up to 10 fields, values up to 200 characters. No secrets or guest contact details.
 - Each site must be https and listed on the account, or the panel stays empty. If the project sends a Content-Security-Policy, add \`${appUrl}\` to \`script-src\` and \`frame-src\`. If it sends a Permissions-Policy, allow \`microphone=("${appUrl}")\`. Keep what is already there.
+- The recorder follows the page's \`<html lang>\` (English or German) and its light or dark background at each opening. Pass \`heading\` in the guest's language, from the platform's own translations.
 - Before the script loads, \`window.Pulse\` is undefined. Queue calls with \`window.PulseQueue = window.PulseQueue || []; PulseQueue.push(['open', { … }])\`, or disable the buttons until it loads.
 
 ## 6. Receive webhooks

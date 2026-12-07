@@ -5,7 +5,8 @@
  * Pulse: neobrutalist, and restrained. Ink on warm paper, one yellow accent.
  * Colour only carries meaning beyond that: sentiment and alerts.
  */
-:root {
+:root,
+.dark {
   --paper: oklch(0.982 0.01 90);
   --paper-deep: oklch(0.952 0.016 88);
   --ink: oklch(0.18 0.01 70);
@@ -35,6 +36,28 @@
   --input: var(--ink);
   --ring: var(--ink);
   --radius: 0.375rem;
+}
+
+/*
+ * Dark, only where a host page asks for it: the website widget's panel on a
+ * dark site. Paper and ink swap. The colours derived from them above are
+ * worked out per element, so they follow.
+ */
+.dark {
+  color-scheme: dark;
+  --paper: oklch(0.22 0.008 70);
+  --paper-deep: oklch(0.18 0.008 70);
+  --ink: oklch(0.95 0.01 90);
+  --ink-soft: oklch(0.76 0.012 70);
+  --card: oklch(0.25 0.008 70);
+  --popover: oklch(0.25 0.008 70);
+  --destructive: oklch(0.7 0.19 27);
+  --destructive-foreground: oklch(0.7 0.19 27);
+}
+
+/* The yellow stays, so selected text keeps dark ink. */
+.dark ::selection {
+  color: oklch(0.18 0.01 70);
 }
 
 @theme inline {

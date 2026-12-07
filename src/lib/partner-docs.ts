@@ -286,6 +286,7 @@ Pulse.open({
           'A site not on the list gets an empty panel: browsers refuse to show the recorder there.',
           `A Content-Security-Policy on your pages needs Pulse in \`script-src\` and \`frame-src\`, and a Permissions-Policy must allow \`microphone=("${appUrl}")\`.`,
           '`context` is shown to the business as you sent it. Never put secrets or guest contact details in it.',
+          "The recorder speaks English or German and follows your page: its `<html lang>` and whether it is dark, checked at each opening. `heading` is your text, so send it in the guest's language.",
         ],
       },
     ],
