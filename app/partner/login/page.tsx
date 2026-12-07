@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { getCurrentPartner, partnerLoginAction } from '../../actions/partner'
 import { LoginForm } from '@/components/login-form'
 import { PulseLogo } from '@/components/pulse-logo'
+import { PARTNER_GMAIL, PARTNER_MAILTO } from '@/lib/partner-contact'
 
 export const metadata = {
   title: 'Partner sign in',
@@ -35,13 +36,19 @@ export default async function PartnerLoginPage() {
         <LoginForm next="/partner" action={partnerLoginAction} />
         <p className="mt-6 text-center font-semibold">
           Not a partner yet?{' '}
+          <a href={PARTNER_MAILTO} className="underline underline-offset-4">
+            Email us
+          </a>{' '}
+          (or{' '}
           <a
-            href="mailto:support@pulseapp.click?subject=Pulse%20partner"
+            href={PARTNER_GMAIL}
+            target="_blank"
+            rel="noreferrer"
             className="underline underline-offset-4"
           >
-            Email us
+            write from Gmail
           </a>
-          . We set up new partners within one business day.
+          ). We set up new partners within one business day.
         </p>
         <p className="mt-3 text-center font-semibold">
           <Link href="/login" className="underline underline-offset-4">
