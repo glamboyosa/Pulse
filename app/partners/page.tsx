@@ -12,6 +12,7 @@ import { getCurrentUser } from '../actions/auth'
 import { pageMetadata } from '../layout'
 import { PulseLogo } from '@/components/pulse-logo'
 import { Button } from '@/components/ui/button'
+import { PARTNER_GMAIL, PARTNER_MAILTO } from '@/lib/partner-contact'
 
 const title = 'Voice feedback inside your platform'
 const description =
@@ -22,8 +23,6 @@ export const metadata = pageMetadata({
   description: `For software that serves restaurants, shops, hotels or events. ${description}`,
   path: '/partners',
 })
-
-const CONTACT = 'mailto:support@pulseapp.click?subject=Pulse%20partner'
 
 const STEPS = [
   {
@@ -147,7 +146,7 @@ export default async function PartnersPage() {
               </Button>
             ) : (
               <Button asChild variant="accent">
-                <a href={CONTACT}>Talk to us</a>
+                <a href={PARTNER_MAILTO}>Talk to us</a>
               </Button>
             )}
           </nav>
@@ -169,7 +168,7 @@ export default async function PartnersPage() {
               </p>
               <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
                 <Button asChild size="lg">
-                  <a href={CONTACT}>Talk to us</a>
+                  <a href={PARTNER_MAILTO}>Talk to us</a>
                 </Button>
                 <Link
                   href="/docs/partners"
@@ -178,6 +177,17 @@ export default async function PartnersPage() {
                   Read the API reference
                 </Link>
               </div>
+              <p className="mt-4 text-sm font-semibold text-muted-foreground">
+                No mail app?{' '}
+                <a
+                  href={PARTNER_GMAIL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline underline-offset-4"
+                >
+                  Write to us from Gmail
+                </a>
+              </p>
               <p className="mt-4 font-semibold text-muted-foreground">
                 We set up new partners by hand, usually within one business day.
               </p>
@@ -352,7 +362,7 @@ export default async function PartnersPage() {
               variant="accent"
               className="border-background"
             >
-              <a href={CONTACT}>Talk to us</a>
+              <a href={PARTNER_MAILTO}>Talk to us</a>
             </Button>
           </div>
         </section>
