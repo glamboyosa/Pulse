@@ -33,6 +33,21 @@ export default async function PartnerLoginPage() {
           </p>
         </div>
         <LoginForm next="/partner" action={partnerLoginAction} />
+        <p className="mt-6 text-center font-semibold">
+          Not a partner yet?{' '}
+          <a
+            href="mailto:support@pulseapp.click?subject=Pulse%20partner"
+            className="underline underline-offset-4"
+          >
+            Email us
+          </a>
+          . We set up new partners within one business day.
+        </p>
+        <p className="mt-3 text-center font-semibold">
+          <Link href="/login" className="underline underline-offset-4">
+            Business owner sign in
+          </Link>
+        </p>
       </div>
     </main>
   )

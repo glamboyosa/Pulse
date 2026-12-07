@@ -37,6 +37,12 @@ export default async function LoginPage({
           <p className="text-lg font-semibold">Log in to your account</p>
         </div>
         <LoginForm next={next} />
+        <p className="mt-6 text-center font-semibold">
+          Offering Pulse on your platform?{' '}
+          <Link href="/partner/login" className="underline underline-offset-4">
+            Partner sign in
+          </Link>
+        </p>
       </div>
     </main>
   )

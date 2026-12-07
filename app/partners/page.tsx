@@ -134,6 +134,13 @@ export default async function PartnersPage() {
             >
               For software
             </Link>
+            <Link
+              href="/partner/login"
+              className="px-2 font-semibold whitespace-nowrap hover:underline"
+            >
+              <span className="md:hidden">Sign in</span>
+              <span className="hidden md:inline">Partner sign in</span>
+            </Link>
             {user ? (
               <Button asChild variant="accent">
                 <Link href="/dashboard">Dashboard</Link>
@@ -171,6 +178,9 @@ export default async function PartnersPage() {
                   Read the API reference
                 </Link>
               </div>
+              <p className="mt-4 font-semibold text-muted-foreground">
+                We set up new partners by hand, usually within one business day.
+              </p>
             </div>
 
             <div

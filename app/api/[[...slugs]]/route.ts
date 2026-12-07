@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { after } from 'next/server'
 
 import type { ResendEmailReceivedData } from '@/types/resend'
+import type { SummaryLanguage } from '@/lib/summary-language'
 import { db } from '@/db/index'
 import { feedback, otpCodes, partners, users } from '@/db/schema'
 import { env } from '@/env'
@@ -17,7 +18,12 @@ import {
   feedbackEmailParams,
 } from '@/lib/email/feedback-received'
 import { escapeHtml } from '@/lib/utils/html'
-import type { SummaryLanguage } from '@/lib/summary-language'
+import { sendPartnerRequestReceived } from '@/lib/email/partner-welcome'
+import {
+  approvalUrl,
+  isPartnerRequest,
+  senderAddress,
+} from '@/server/partner-approval'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import {
   CheckoutError,
@@ -760,15 +766,37 @@ const app = new Elysia({ prefix: '/api' })
       .filter(Boolean)
       .join('\n')
 
+    const from = typeof email.from === 'string' ? email.from : ''
+    const sender = senderAddress(from)
+    const partnerRequest =
+      sender !== null &&
+      !sender.endsWith('@pulseapp.click') &&
+      isPartnerRequest(email.subject ?? '')
+    const approveUrl = partnerRequest ? approvalUrl(from) : null
+    const approveHtml = approveUrl
+      ? `<p style="font-family: Arial, sans-serif;"><a href="${escapeHtml(approveUrl)}" style="display: inline-block; background: #F5D23A; color: #111; font-weight: bold; text-decoration: none; border: 2px solid #111; border-radius: 8px; padding: 10px 18px;">Approve as partner</a></p>`
+      : ''
+    const approveText = approveUrl
+      ? `Approve as partner: ${approveUrl}\n\n`
+      : ''
+
     const forwarded = await resend.emails.send({
       from: 'Pulse Forwarding <support@pulseapp.click>',
       to: 'ogbemudiatimothy@gmail.com',
-      replyTo: typeof email.from === 'string' ? email.from : undefined,
+      replyTo: from || undefined,
       subject: `[Forwarded] ${email.subject || '(No subject)'}`,
-      html: `<pre style="font-family: Arial, sans-serif; background: #f5f5f5; padding: 12px;">${escapeHtml(header)}</pre>${content.data.html || `<pre>${escapeHtml(content.data.text || '')}</pre>`}`,
-      text: `${header}\n\n${content.data.text || ''}`,
+      html: `${approveHtml}<pre style="font-family: Arial, sans-serif; background: #f5f5f5; padding: 12px;">${escapeHtml(header)}</pre>${content.data.html || `<pre>${escapeHtml(content.data.text || '')}</pre>`}`,
+      text: `${approveText}${header}\n\n${content.data.text || ''}`,
     })
     if (forwarded.error) return json(500, { error: 'Failed to forward email' })
+
+    // Sets expectations: approval is by hand. A failed reply isn't worth a
+    // webhook retry, which would forward the email twice.
+    if (partnerRequest && sender) {
+      await sendPartnerRequestReceived({ to: sender }).catch((error) => {
+        console.error('[partner request] reply failed', error)
+      })
+    }
     return { success: true }
   })
 
