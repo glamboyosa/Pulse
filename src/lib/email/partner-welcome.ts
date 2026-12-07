@@ -20,7 +20,7 @@ export const sendPartnerWelcomeEmail = async ({
 }) => {
   const appUrl = env.SERVER_URL || 'https://www.pulseapp.click'
   const loginUrl = `${appUrl}/partner/login`
-  const docsUrl = `${appUrl}/docs/partners.md`
+  const docsUrl = `${appUrl}/docs/partners#first-15-minutes`
   const pool =
     pulses > 0
       ? `Your pool starts with ${pulses} pulses to pilot with, on us. One pulse is one voice note.`
@@ -28,7 +28,7 @@ export const sendPartnerWelcomeEmail = async ({
   const steps = [
     `Sign in at ${loginUrl} with ${to}. We email you a code, no password.`,
     `Use this API key. Keep it secret: we can't show it again. ${apiKey}`,
-    `Follow the quickstart in the API reference: ${docsUrl}`,
+    `Follow the first 15 minutes guide: ${docsUrl}`,
   ]
 
   const { data, error } = await getResendClient().emails.send({
@@ -45,7 +45,7 @@ export const sendPartnerWelcomeEmail = async ({
     <p>Sign in with ${escapeHtml(to)}. We email you a code, no password. The dashboard shows your pool, your accounts and their QR links, recent feedback, webhook deliveries and your API keys.</p>
     <p>Your API key. Keep it secret: we can't show it again.</p>
     <p style="font-family: monospace; background: #f5f5f5; padding: 10px 12px; border-radius: 6px; word-break: break-all;">${escapeHtml(apiKey)}</p>
-    <p>To start building, follow the quickstart in the <a href="${docsUrl}">API reference</a>. If the key leaks, reply and we'll swap it.</p>
+    <p>To start building, follow the <a href="${docsUrl}">first 15 minutes guide</a>. If the key leaks, reply and we'll swap it.</p>
     <p>Questions? Reply to this email.</p>
     <p style="margin-top: 32px; font-size: 12px; color: #666;">Pulse</p>
   </body>
