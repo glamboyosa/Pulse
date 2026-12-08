@@ -1,6 +1,7 @@
 import { ElevenLabsClient } from '@elevenlabs/elevenlabs-js'
 
 import { env } from '@/env'
+import { loudestSpeakerTranscript, loudnessFromWav } from '@/lib/audio-loudness'
 
 let cachedClient: { apiKey: string; client: ElevenLabsClient } | null = null
 
@@ -19,21 +20,31 @@ const getElevenLabsClient = (): ElevenLabsClient => {
 
 /**
  * Transcribes a recording in whatever language the customer spoke. ElevenLabs
- * detects the language itself; analysis translates it afterwards.
+ * detects the language itself; analysis translates it afterwards. When a
+ * loudness envelope is available (or the upload is WAV), diarization keeps
+ * only the loudest speaker so nearby tables don't leak into the note.
  */
 export const transcribeAudioWithElevenLabs = async (
   audioBuffer: Buffer,
   mimeType: string,
+  loudness?: ReadonlyArray<number> | null,
 ): Promise<string> => {
   const elevenlabs = getElevenLabsClient()
   const transcription = await elevenlabs.speechToText.convert({
     file: new File([new Uint8Array(audioBuffer)], 'audio', { type: mimeType }),
-    modelId: 'scribe_v1',
+    modelId: 'scribe_v2',
+    diarize: true,
+    timestampsGranularity: 'word',
     tagAudioEvents: false,
   })
 
   if (!('text' in transcription)) {
     throw new Error('ElevenLabs returned no transcript text')
   }
-  return transcription.text.trim()
+  const frames = loudness?.length ? loudness : loudnessFromWav(audioBuffer)
+  return loudestSpeakerTranscript(
+    transcription.words,
+    transcription.text,
+    frames,
+  )
 }

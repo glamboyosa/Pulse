@@ -363,7 +363,13 @@ export const submitFeedback = async (
 
 /** A recording to transcribe, or feedback the customer typed (already stored). */
 export type FeedbackSource =
-  | { audio: { buffer: Buffer; type: string } }
+  | {
+      audio: {
+        buffer: Buffer
+        type: string
+        loudness?: Array<number> | null
+      }
+    }
   | { typed: true }
 
 /**
@@ -394,6 +400,7 @@ export const analyseFeedback = async (
         (await transcribeAudioWithElevenLabs(
           source.audio.buffer,
           source.audio.type,
+          source.audio.loudness,
         )) || null
     } catch (error) {
       console.error('[feedback] transcription failed', { feedbackId, error })
