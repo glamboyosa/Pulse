@@ -55,6 +55,7 @@ const en = {
   limits: (minutes: number) =>
     `Up to ${minutes} minutes. No app or account needed.`,
   recordingHint: (limit: string) => `Recording… stops on its own at ${limit}`,
+  holdCloser: 'Hold the phone closer.',
   recordingStarted: (limit: string) =>
     `Recording. It stops on its own at ${limit}.`,
   secondsLeft: '30 seconds left.',
@@ -123,6 +124,7 @@ const de: RecorderCopy = {
     `Bis zu ${minutes} Minuten. Keine App, kein Konto nötig.`,
   recordingHint: (limit: string) =>
     `Aufnahme läuft… endet automatisch bei ${limit}`,
+  holdCloser: 'Halten Sie das Telefon näher.',
   recordingStarted: (limit: string) =>
     `Aufnahme läuft. Sie endet automatisch bei ${limit}.`,
   secondsLeft: 'Noch 30 Sekunden.',

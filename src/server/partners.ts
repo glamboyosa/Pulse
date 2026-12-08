@@ -748,6 +748,8 @@ export const feedbackView = ({ row, account, spot }: FeedbackRow) => ({
   translation_language: row.translationLanguage,
   summary: row.summary,
   themes: row.themes,
+  likes: row.likes,
+  dislikes: row.dislikes,
   context: row.context,
 })
 

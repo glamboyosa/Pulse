@@ -24,9 +24,11 @@ const latestCode = async (email: string) => {
 // Chrome's fake capture device hangs on macOS without a system microphone
 // grant, so the page gets a live stream of a spoken recording instead. The
 // app still records it with MediaRecorder and sends real audio to ElevenLabs.
-const voice = readFileSync('tests/e2e/fixtures/feedback.wav')
-
-export const customerWithVoice = async (context: BrowserContext) => {
+export const customerWithVoice = async (
+  context: BrowserContext,
+  recording = 'tests/e2e/fixtures/feedback.wav',
+) => {
+  const voice = readFileSync(recording)
   await context.route('**/__e2e/voice.wav', (route) =>
     route.fulfill({ body: voice, contentType: 'audio/wav' }),
   )

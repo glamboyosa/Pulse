@@ -364,14 +364,25 @@ const analysisSchemaFor = (target: string, themes: Array<string>) =>
       .describe(
         `One to four short lowercase topics in ${target}, e.g. ${quoted(themes.slice(0, 3))}`,
       ),
+    likes: z
+      .array(z.string())
+      .describe(
+        `What the customer liked, each a short specific phrase in ${target}, e.g. the dish by name. Empty if nothing.`,
+      ),
+    dislikes: z
+      .array(z.string())
+      .describe(
+        `What the customer disliked or wants changed, each a short specific phrase in ${target}. Empty if nothing.`,
+      ),
   })
 
 export type FeedbackAnalysis = z.infer<ReturnType<typeof analysisSchemaFor>>
 
 /**
  * Reads a transcript in any language and returns what the owner needs, in
- * the owner's language: tone, the customer's name, a translation, a summary
- * and themes. One call, so a recording costs one model request.
+ * the owner's language: tone, the customer's name, a translation, a summary,
+ * themes, and what they liked and disliked. One call, so a recording costs
+ * one model request.
  */
 export const analyseTranscript = (
   transcript: string,
@@ -383,7 +394,7 @@ export const analyseTranscript = (
     analysisSchemaFor(target, themes),
     `You analyse voice feedback a customer left for a business, transcribed by speech-to-text. The owner reads ${target}: write the translation, summary and themes in ${target}, whatever language the customer spoke.
 
-Do not use em dashes in the summary. Sentiment is the overall verdict: mixed feedback with a real complaint is negative. Keep themes consistent between recordings: use these exact topics whenever they fit, ${quoted(themes)}, and only add a new short ${target} topic when none does.
+Do not use em dashes in the summary. Sentiment is the overall verdict: mixed feedback with a real complaint is negative. Keep themes consistent between recordings: use these exact topics whenever they fit, ${quoted(themes)}, and only add a new short ${target} topic when none does. Likes and dislikes name the specific thing in a few words ("jollof rice", "20 minute wait for the bill"), only what the customer actually said, no more than five each.
 
 Transcript:
 ${transcript}`,

@@ -17,6 +17,7 @@ import { SENTIMENT_STYLE, isSentiment } from '@/lib/sentiment'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { isUuid } from '@/lib/uuid'
 import { DeleteFeedbackButton } from '@/components/delete-feedback-button'
+import { LikesDislikes } from '@/components/likes-dislikes'
 
 interface FeedbackPageProps {
   params: Promise<{ id: string }>
@@ -130,6 +131,12 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
                 {feedbackData.summary}
               </p>
             )}
+
+            <LikesDislikes
+              likes={feedbackData.likes}
+              dislikes={feedbackData.dislikes}
+              className="text-lg"
+            />
 
             {feedbackData.channel === 'widget' && (
               <WidgetContextDetails context={feedbackData.context} />

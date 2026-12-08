@@ -92,6 +92,8 @@ export const exportAccount = async (ownerId: string) => {
         summary: feedback.summary,
         sentiment: feedback.sentiment,
         themes: feedback.themes,
+        likes: feedback.likes,
+        dislikes: feedback.dislikes,
         spot: spots.name,
         reply: feedback.replyText,
         repliedAt: feedback.repliedAt,

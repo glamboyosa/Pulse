@@ -407,6 +407,38 @@ describe('processing', () => {
     })
   })
 
+  it('keeps what the guest liked and disliked, tidied', async () => {
+    const { feedbackId } = await submitted()
+    ai.analyse.mockResolvedValueOnce({
+      sentiment: 'negative',
+      customerName: null,
+      language: 'English',
+      translation: null,
+      summary: 'Good jollof, slow bill.',
+      themes: ['food quality', 'wait time'],
+      likes: ['jollof rice ', 'jollof rice', ''],
+      dislikes: [
+        'small portion',
+        'slow bill',
+        'loud music',
+        'cold room',
+        'price',
+        'parking',
+      ],
+    })
+    const saved = await analyseFeedback(feedbackId, { audio })
+    expect(saved).toMatchObject({
+      likes: ['jollof rice'],
+      dislikes: [
+        'small portion',
+        'slow bill',
+        'loud music',
+        'cold room',
+        'price',
+      ],
+    })
+  })
+
   it('marks the feedback failed when transcription fails, and still emails', async () => {
     const { feedbackId, business } = await submitted()
     ai.transcribe.mockRejectedValueOnce(new Error('ElevenLabs down'))

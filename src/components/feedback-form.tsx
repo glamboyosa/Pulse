@@ -17,6 +17,7 @@ import { CustomerVoucher } from '@/components/customer-voucher'
 import { TurnstileWidget } from '@/components/turnstile-widget'
 import { RECORDER_COPY, type RecorderLanguage } from '@/lib/recorder-copy'
 import { MAX_CONTEXT_LENGTH } from '@/lib/widget-limits'
+import { ROOM_WINDOW, drownedOut } from '@/lib/room-level'
 
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -76,8 +77,17 @@ const LEVEL_BARS = 16
 const LEVEL_BAR_IDS = Array.from({ length: LEVEL_BARS }, (_, n) => `bar-${n}`)
 const subscribeBrowserCapability = () => () => {}
 
-/** Live bars that move with the customer's voice, so they know it's working. */
-function LevelMeter({ stream }: { stream: MediaStream | null }) {
+/**
+ * Live bars that move with the customer's voice, so they know it's working.
+ * Also tells the form when a loud room is drowning the voice out.
+ */
+function LevelMeter({
+  stream,
+  onDrownedOut,
+}: {
+  stream: MediaStream | null
+  onDrownedOut: (drowned: boolean) => void
+}) {
   const [levels, setLevels] = useState<Array<number>>(() =>
     Array.from({ length: LEVEL_BARS }, () => 0),
   )
@@ -88,10 +98,18 @@ function LevelMeter({ stream }: { stream: MediaStream | null }) {
     // Safari starts a context made outside the tap suspended; resume it so
     // the bars actually move.
     void audio.resume()
+    const source = audio.createMediaStreamSource(stream)
     const analyser = audio.createAnalyser()
     analyser.fftSize = 64
-    audio.createMediaStreamSource(stream).connect(analyser)
+    source.connect(analyser)
     const data = new Uint8Array(analyser.frequencyBinCount)
+    // A longer window for loudness, about 40 ms of samples.
+    const loudness = audio.createAnalyser()
+    loudness.fftSize = 2048
+    source.connect(loudness)
+    const samples = new Float32Array(loudness.fftSize)
+    const recent: Array<number> = []
+    let drowned = false
     let frame = 0
     let last = 0
     const tick = (now: number) => {
@@ -100,13 +118,26 @@ function LevelMeter({ stream }: { stream: MediaStream | null }) {
       last = now
       analyser.getByteFrequencyData(data)
       setLevels(Array.from({ length: LEVEL_BARS }, (_, i) => data[i + 1] / 255))
+
+      loudness.getFloatTimeDomainData(samples)
+      const power =
+        samples.reduce((total, sample) => total + sample * sample, 0) /
+        samples.length
+      recent.push(Math.max(-100, 10 * Math.log10(power)))
+      if (recent.length > ROOM_WINDOW) recent.shift()
+      const next = drownedOut(recent, drowned)
+      if (next !== drowned) {
+        drowned = next
+        onDrownedOut(next)
+      }
     }
     frame = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(frame)
       void audio.close()
+      onDrownedOut(false)
     }
-  }, [stream])
+  }, [stream, onDrownedOut])
 
   // Kept under reduced motion: it is the customer's only sign the microphone
   // is hearing them. It scales, so nothing around it reflows.
@@ -155,6 +186,8 @@ export function FeedbackForm({
   // The owner's voucher offer, if they give one. Not in the widget.
   const [offer, setOffer] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  // The room is louder than the customer's voice at the microphone.
+  const [roomTooLoud, setRoomTooLoud] = useState(false)
   const [name, setName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -727,15 +760,23 @@ export function FeedbackForm({
 
                     {stage.name === 'recording' ? (
                       <>
-                        <LevelMeter stream={stage.stream} />
+                        <LevelMeter
+                          stream={stage.stream}
+                          onDrownedOut={setRoomTooLoud}
+                        />
                         <p
                           role="timer"
                           className="font-display text-4xl font-extrabold tabular-nums"
                         >
                           {formatTime(elapsed)}
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-muted-foreground">
-                          {copy.recordingHint(formatTime(MAX_SECONDS))}
+                        <p
+                          aria-live="polite"
+                          className={`mt-1 text-sm font-semibold ${roomTooLoud ? 'text-foreground' : 'text-muted-foreground'}`}
+                        >
+                          {roomTooLoud
+                            ? copy.holdCloser
+                            : copy.recordingHint(formatTime(MAX_SECONDS))}
                         </p>
                       </>
                     ) : stage.name === 'denied' ? (
