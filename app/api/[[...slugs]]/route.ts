@@ -37,7 +37,11 @@ import {
   submitTypedFeedback,
 } from '@/server/feedback-submission'
 import { getFeedbackStats, listFeedback } from '@/server/feedback-queries'
-import { deleteFeedback, exportAccount } from '@/server/account-data'
+import {
+  deleteFeedback,
+  editLikesDislikes,
+  exportAccount,
+} from '@/server/account-data'
 import { SpotError, archiveSpot, createSpot, listSpots } from '@/server/spots'
 import { ReplyError, contactEmailFrom, replyToFeedback } from '@/server/replies'
 import {
@@ -622,6 +626,23 @@ const app = new Elysia({ prefix: '/api' })
       body: t.Object({ message: t.String({ maxLength: 5000 }) }),
     },
   )
+  .patch(
+    '/feedback/:id',
+    async ({ body, params, request }) => {
+      const user = await getUserFromSession(request)
+      if (!user) return json(401, { error: 'Unauthorized' })
+      return (await editLikesDislikes(user.id, params.id, body))
+        ? { success: true }
+        : json(404, { error: 'Feedback not found' })
+    },
+    {
+      params: t.Object({ id: t.String({ format: 'uuid' }) }),
+      body: t.Object({
+        likes: t.Array(t.String({ maxLength: 100 }), { maxItems: 5 }),
+        dislikes: t.Array(t.String({ maxLength: 100 }), { maxItems: 5 }),
+      }),
+    },
+  )
   .delete(
     '/feedback/:id',
     async ({ params, request }) => {
@@ -801,4 +822,5 @@ export type App = typeof app
 export const GET = app.fetch
 export const POST = app.fetch
 export const PUT = app.fetch
+export const PATCH = app.fetch
 export const DELETE = app.fetch

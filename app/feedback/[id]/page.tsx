@@ -135,6 +135,8 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
             <LikesDislikes
               likes={feedbackData.likes}
               dislikes={feedbackData.dislikes}
+              feedbackId={feedbackData.id}
+              addWhenEmpty={feedbackData.status === 'ready'}
               className="text-lg"
             />
 

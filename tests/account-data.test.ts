@@ -16,6 +16,7 @@ import {
   applyRetention,
   deleteAccount,
   deleteFeedback,
+  editLikesDislikes,
   exportAccount,
 } from '@/server/account-data'
 
@@ -45,6 +46,47 @@ describe('deleteFeedback', () => {
     expect(await deleteFeedback(owner.id, row.id)).toBe(true)
     expect(storage.deleteAudio).toHaveBeenCalledWith('test/a.webm')
     expect(await db.select().from(feedback)).toHaveLength(0)
+  })
+})
+
+describe('editLikesDislikes', () => {
+  it("saves the owner's correction, tidied, and nobody else's", async () => {
+    const owner = await createBusiness()
+    const other = await createBusiness()
+    const [row] = await db
+      .insert(feedback)
+      .values({
+        userId: owner.id,
+        status: 'ready',
+        likes: ['jolof'],
+        dislikes: ['peas cold'],
+      })
+      .returning()
+    const edit = {
+      likes: [' jollof rice ', 'turkey', 'turkey', ''],
+      dislikes: [],
+    }
+
+    expect(await editLikesDislikes(other.id, row.id, edit)).toBe(false)
+    expect(await editLikesDislikes(owner.id, row.id, edit)).toBe(true)
+
+    const [saved] = await db
+      .select()
+      .from(feedback)
+      .where(eq(feedback.id, row.id))
+    expect(saved.likes).toEqual(['jollof rice', 'turkey'])
+    expect(saved.dislikes).toEqual([])
+  })
+
+  it('leaves a note alone until its analysis has finished', async () => {
+    const owner = await createBusiness()
+    const [row] = await db
+      .insert(feedback)
+      .values({ userId: owner.id, status: 'failed', likes: [], dislikes: [] })
+      .returning()
+
+    const edit = { likes: ['jollof rice'], dislikes: [] }
+    expect(await editLikesDislikes(owner.id, row.id, edit)).toBe(false)
   })
 })
 

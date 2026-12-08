@@ -29,6 +29,10 @@ export const MAX_RECORDING_SECONDS = 120
 // high-bitrate recorders while capping what one request can store.
 export const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
+/** Likes or dislikes as stored: trimmed, no blanks or repeats, five at most. */
+export const tidyPhrases = (list: Array<string>) =>
+  [...new Set(list.map((phrase) => phrase.trim()))].filter(Boolean).slice(0, 5)
+
 // Browsers record in one of these containers. Anything else is rejected.
 const AUDIO_EXTENSIONS: Record<string, string> = {
   'audio/webm': 'webm',
@@ -434,11 +438,6 @@ export const analyseFeedback = async (
   ]
     .filter(Boolean)
     .slice(0, 4)
-  const phrases = (list: Array<string> | undefined) =>
-    [...new Set(list?.map((phrase) => phrase.trim()))]
-      .filter(Boolean)
-      .slice(0, 5)
-
   const [saved] = await db
     .update(feedback)
     .set({
@@ -450,8 +449,8 @@ export const analyseFeedback = async (
       translationLanguage: summaryLanguage,
       summary: analysis?.summary ?? null,
       themes,
-      likes: phrases(analysis?.likes),
-      dislikes: phrases(analysis?.dislikes),
+      likes: tidyPhrases(analysis?.likes ?? []),
+      dislikes: tidyPhrases(analysis?.dislikes ?? []),
       status: transcript ? 'ready' : 'failed',
     })
     .where(eq(feedback.id, feedbackId))

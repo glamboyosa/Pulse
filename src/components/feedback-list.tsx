@@ -175,6 +175,8 @@ const NoteText = ({
 
 const EMPTY_FEEDBACK: Array<Feedback> = []
 
+const FRESH_NOTE_MS = 5 * 60 * 1000
+
 export function FeedbackList({
   initialData = EMPTY_FEEDBACK,
 }: FeedbackListProps) {
@@ -191,8 +193,17 @@ export function FeedbackList({
     queryFn: fetchFeedback,
     initialData: { feedback: initialData },
     // Audio links last an hour; refresh well before then. Also picks up new
-    // notes, and transcripts that finish, while the page is open.
-    refetchInterval: 30_000,
+    // notes while the page is open. A note still being transcribed gets
+    // checked every few seconds; one stuck in processing (say, killed by a
+    // redeploy) stops counting after a few minutes.
+    refetchInterval: (query) =>
+      query.state.data?.feedback.some(
+        (note) =>
+          note.status === 'processing' &&
+          Date.now() - new Date(note.createdAt).getTime() < FRESH_NOTE_MS,
+      )
+        ? 3_000
+        : 30_000,
   })
 
   // The stats above the list live in the dashboard layout, which doesn't
@@ -399,7 +410,15 @@ export function FeedbackList({
             // New cards arrive with a short stagger; existing ones keep still.
             style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
             className="group cursor-pointer gap-0 rounded-lg border-2 border-foreground bg-card p-5 shadow-brutal transition-[transform,box-shadow] duration-150 ease-out animate-in fade-in slide-in-from-bottom-2 fill-mode-both hover:-translate-y-0.5 hover:shadow-brutal-lg md:p-6 relative before:absolute before:-inset-0.5 before:-z-10 hover:before:translate-y-0.5"
-            onClick={() => handleViewFeedback(item.id)}
+            onClick={(event) => {
+              // Editing likes happens in a form on the card; it doesn't open it.
+              if (
+                event.target instanceof Element &&
+                event.target.closest('form')
+              )
+                return
+              handleViewFeedback(item.id)
+            }}
           >
             <div className="flex items-start gap-4">
               {!item.typed ? (
@@ -485,6 +504,7 @@ export function FeedbackList({
                 <LikesDislikes
                   likes={item.likes}
                   dislikes={item.dislikes}
+                  feedbackId={item.id}
                   className="mb-3 text-sm"
                 />
                 {item.transcript ? (
