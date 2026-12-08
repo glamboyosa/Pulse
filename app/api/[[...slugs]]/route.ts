@@ -10,6 +10,7 @@ import { feedback, otpCodes, partners, users } from '@/db/schema'
 import { env } from '@/env'
 import { sendOTPEmail } from '@/lib/email'
 import { OTP_TTL_MS, generateOTP } from '@/lib/otp'
+import { parseLoudness } from '@/lib/audio-loudness'
 import { getAudioUrl } from '@/lib/storage/r2'
 import { getUserFromSession } from '@/lib/auth-helpers'
 import { getResendClient } from '@/lib/utils/resend'
@@ -269,7 +270,12 @@ const app = new Elysia({ prefix: '/api' })
         spot: body.spot,
         contactEmail: contactEmailFrom(body.contactEmail),
       })
-      after(() => processFeedback(feedbackId, business, { audio }))
+      const loudness = parseLoudness(body.loudness)
+      after(() =>
+        processFeedback(feedbackId, business, {
+          audio: { ...audio, loudness },
+        }),
+      )
       return { success: true, feedbackId }
     },
     {
@@ -277,6 +283,7 @@ const app = new Elysia({ prefix: '/api' })
         ...submissionFields,
         audio: t.File(),
         duration: t.Numeric({ minimum: 0 }),
+        loudness: t.Optional(t.String({ maxLength: 20_000 })),
       }),
     },
   )

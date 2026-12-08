@@ -17,6 +17,7 @@ import { CustomerVoucher } from '@/components/customer-voucher'
 import { TurnstileWidget } from '@/components/turnstile-widget'
 import { RECORDER_COPY, type RecorderLanguage } from '@/lib/recorder-copy'
 import { MAX_CONTEXT_LENGTH } from '@/lib/widget-limits'
+import { encodeLoudness, loudnessFromPcm } from '@/lib/audio-loudness'
 import { ROOM_WINDOW, drownedOut } from '@/lib/room-level'
 
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
@@ -76,6 +77,39 @@ const primaryButton =
 const LEVEL_BARS = 16
 const LEVEL_BAR_IDS = Array.from({ length: LEVEL_BARS }, (_, n) => `bar-${n}`)
 const subscribeBrowserCapability = () => () => {}
+
+/**
+ * Decodes the finished recording into a 50 ms dBFS loudness envelope so the
+ * server can keep only the loudest speaker when nearby tables bleed in.
+ * Returns null if this browser can't decode the blob; the server then falls
+ * back to the full transcript.
+ */
+const measureBlobLoudness = async (audio: Blob): Promise<string | null> => {
+  if (typeof AudioContext === 'undefined') return null
+  let context: AudioContext | null = null
+  try {
+    context = new AudioContext()
+    const decoded = await context.decodeAudioData(await audio.arrayBuffer())
+    let mono: Float32Array
+    if (decoded.numberOfChannels <= 1) {
+      mono = decoded.getChannelData(0)
+    } else {
+      mono = new Float32Array(decoded.length)
+      for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+        const data = decoded.getChannelData(ch)
+        for (let i = 0; i < decoded.length; i++) mono[i] += data[i]
+      }
+      const scale = 1 / decoded.numberOfChannels
+      for (let i = 0; i < decoded.length; i++) mono[i] *= scale
+    }
+    const frames = loudnessFromPcm(mono, decoded.sampleRate)
+    return frames.length > 0 ? encodeLoudness(frames) : null
+  } catch {
+    return null
+  } finally {
+    await context?.close().catch(() => undefined)
+  }
+}
 
 /**
  * Live bars that move with the customer's voice, so they know it's working.
@@ -340,7 +374,11 @@ export function FeedbackForm({
     setStage({ name: 'asking' })
     let stream: MediaStream
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      // Nothing plays while recording, so echo cancellation only adds warmup
+      // clipping on Android Chrome.
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false },
+      })
     } catch {
       setStage({ name: 'denied' })
       return
@@ -466,11 +504,13 @@ export function FeedbackForm({
     setError(null)
     setStage({ ...stage, name: 'sending' })
 
+    const loudness = await measureBlobLoudness(stage.audio)
     const extension = stage.audio.type.split('/')[1] || 'webm'
     const form = new FormData()
     form.append('code', businessId)
     form.append('audio', stage.audio, `feedback.${extension}`)
     form.append('duration', String(stage.seconds))
+    if (loudness) form.append('loudness', loudness)
     if (name.trim()) form.append('customerName', name.trim())
     if (spot) form.append('spot', spot)
     if (contactEmail.trim()) form.append('contactEmail', contactEmail.trim())
