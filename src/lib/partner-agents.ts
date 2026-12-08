@@ -170,7 +170,7 @@ Then, in the route:
 | \`feedback.created\`, \`feedback.updated\` | Upsert the note on \`data.feedback.id\`. An \`updated\` can arrive without a \`created\`. |
 | \`feedback.deleted\` | Delete your copy of \`data.feedback.id\`. |
 | \`account.deleted\` | Remove the link to \`data.account.external_id\`. |
-| \`pulses.low\` | Tell the platform's team: when the pool reaches 0, feedback pages stop taking notes. |
+| \`pulses.low\` | Tell the platform's team: when the pool reaches 0, feedback pages stop taking notes. For a payment link anyone can use, call \`POST /balance/checkout\`; \`data.top_up_url\` opens the dashboard, which only the partner contact can sign in to. |
 | \`ping\` | Nothing. It is a test. |
 
 Where the platform shows a note, show \`summary\`, \`likes\` and \`dislikes\`.

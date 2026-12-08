@@ -301,12 +301,17 @@ describe('processFeedback for a partner account', () => {
       to: 'ops@pos.example.test',
       partnerName: 'Test POS',
       pulsesRemaining: 50,
+      topUpUrl: expect.stringMatching(/\/partner#buy$/),
     })
     expect(emails.low).not.toHaveBeenCalled()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
       type: 'pulses.low',
-      data: { pulses_remaining: 50, low_balance_at: 50 },
+      data: {
+        pulses_remaining: 50,
+        low_balance_at: 50,
+        top_up_url: expect.stringMatching(/\/partner#buy$/),
+      },
     })
   })
 

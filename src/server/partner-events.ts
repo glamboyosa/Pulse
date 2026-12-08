@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 
 import { db } from '@/db/index'
 import { partners, users } from '@/db/schema'
+import { env } from '@/env'
 import { sendPartnerLowPulseEmail } from '@/lib/email/partner-low-pulse'
 import { feedbackForEvent } from '@/server/partners'
 import { emit } from '@/server/webhooks'
@@ -34,16 +35,19 @@ export const notifyPartnerBalance = async (
   ).at(0)
   if (!partner) return
   if (remaining !== partner.lowBalanceAt && remaining !== 0) return
+  const topUpUrl = `${env.SERVER_URL || 'https://www.pulseapp.click'}/partner#buy`
   await sendPartnerLowPulseEmail({
     to: partner.contactEmail,
     partnerName: partner.name,
     pulsesRemaining: remaining,
+    topUpUrl,
   }).catch((error) =>
     console.error('[partners] low balance email failed', { error }),
   )
   await emit(partnerId, 'pulses.low', {
     pulses_remaining: remaining,
     low_balance_at: partner.lowBalanceAt,
+    top_up_url: topUpUrl,
   })
 }
 

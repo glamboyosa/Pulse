@@ -4,8 +4,10 @@ import { after } from 'next/server'
 
 import { db } from '@/db/index'
 import { webhookDeliveries } from '@/db/schema'
+import { PARTNER_TOPUPS } from '@/lib/pricing'
 import { getAudioUrl } from '@/lib/storage/r2'
 import { deleteAccount } from '@/server/account-data'
+import { createPartnerCheckout } from '@/server/billing'
 import { BrandingError, removeLogo, setLogo } from '@/server/branding'
 import {
   PartnerApiError,
@@ -154,6 +156,15 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
       created_at: credit.createdAt.toISOString(),
     })),
   }))
+  .post(
+    '/balance/checkout',
+    ({ partner, body }) => createPartnerCheckout(partner, body.pulses),
+    {
+      body: t.Object({
+        pulses: t.Union(PARTNER_TOPUPS.map((size) => t.Literal(size))),
+      }),
+    },
+  )
   .get(
     '/usage',
     ({ partner, query }) =>

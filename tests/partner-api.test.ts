@@ -42,6 +42,11 @@ vi.mock('@/lib/storage/r2', () => ({
 vi.mock('@/lib/email/low-pulse', () => ({
   sendLowPulseEmail: vi.fn().mockResolvedValue(undefined),
 }))
+const checkout = vi.hoisted(() => ({ create: vi.fn() }))
+vi.mock('@/server/billing', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createPartnerCheckout: checkout.create,
+}))
 vi.mock('@/server/turnstile', () => ({
   passesTurnstile: vi.fn().mockResolvedValue(true),
 }))
@@ -200,6 +205,21 @@ describe('the partner', () => {
       pulses_remaining: 500,
       credits: [{ pulses: 500, reference: 'INV-1', currency: 'EUR' }],
     })
+  })
+
+  it('starts a checkout for a top-up size', async () => {
+    checkout.create.mockResolvedValue({ url: 'https://pay.example.test/c1' })
+
+    const started = await api.post('/balance/checkout', { pulses: 500 })
+    const odd = await api.post('/balance/checkout', { pulses: 300 })
+
+    expect(await started.json()).toEqual({ url: 'https://pay.example.test/c1' })
+    expect(checkout.create).toHaveBeenCalledTimes(1)
+    expect(checkout.create).toHaveBeenCalledWith(
+      expect.objectContaining({ id: partnerId }),
+      500,
+    )
+    expect(odd.status).toBe(422)
   })
 })
 
