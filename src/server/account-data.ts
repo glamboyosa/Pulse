@@ -12,7 +12,12 @@ import {
   weeklyDigests,
 } from '@/db/schema'
 import { deleteAudio as deleteObject } from '@/lib/storage/r2'
-import { accountPartner, emitFeedbackDeleted } from '@/server/partner-events'
+import { tidyPhrases } from '@/server/feedback-submission'
+import {
+  accountPartner,
+  emitFeedbackDeleted,
+  emitFeedbackEvent,
+} from '@/server/partner-events'
 import { emit, pruneDeliveries } from '@/server/webhooks'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -45,6 +50,35 @@ export const deleteFeedback = async (ownerId: string, feedbackId: string) => {
   if (row.audioKey) await deleteObjects([row.audioKey])
   const account = await accountPartner(ownerId)
   if (account) await emitFeedbackDeleted(account, [feedbackId])
+  return true
+}
+
+/**
+ * The owner's correction of what a guest liked and didn't, e.g. a dish name
+ * the analysis misheard. False if the note isn't theirs or isn't analysed
+ * yet: a pending or retried analysis would overwrite the correction.
+ */
+export const editLikesDislikes = async (
+  ownerId: string,
+  feedbackId: string,
+  edit: { likes: Array<string>; dislikes: Array<string> },
+) => {
+  const updated = await db
+    .update(feedback)
+    .set({
+      likes: tidyPhrases(edit.likes),
+      dislikes: tidyPhrases(edit.dislikes),
+    })
+    .where(
+      and(
+        eq(feedback.id, feedbackId),
+        eq(feedback.userId, ownerId),
+        eq(feedback.status, 'ready'),
+      ),
+    )
+    .returning({ id: feedback.id })
+  if (updated.length === 0) return false
+  await emitFeedbackEvent('feedback.updated', feedbackId)
   return true
 }
 
