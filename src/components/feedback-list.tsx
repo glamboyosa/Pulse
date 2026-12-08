@@ -17,6 +17,7 @@ import {
 import { Card } from '@/components/ui/card'
 import { Tooltip } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/empty-state'
+import { LikesDislikes } from '@/components/likes-dislikes'
 import { SENTIMENT_STYLE } from '@/lib/sentiment'
 import type { SummaryLanguage } from '@/lib/summary-language'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
@@ -39,6 +40,8 @@ export interface Feedback {
   sentiment: 'positive' | 'neutral' | 'negative' | null
   summary: string | null
   themes: Array<string>
+  likes: Array<string>
+  dislikes: Array<string>
   // Set only when the customer spoke a language other than the owner's.
   language: string | null
   translation: string | null
@@ -479,6 +482,11 @@ export function FeedbackList({
                     {item.summary}
                   </p>
                 )}
+                <LikesDislikes
+                  likes={item.likes}
+                  dislikes={item.dislikes}
+                  className="mb-3 text-sm"
+                />
                 {item.transcript ? (
                   // Short notes often say the same as the summary; skip the
                   // repeat, unless it's in another language.

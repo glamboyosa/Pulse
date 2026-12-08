@@ -427,6 +427,10 @@ export const analyseFeedback = async (
   ]
     .filter(Boolean)
     .slice(0, 4)
+  const phrases = (list: Array<string> | undefined) =>
+    [...new Set(list?.map((phrase) => phrase.trim()))]
+      .filter(Boolean)
+      .slice(0, 5)
 
   const [saved] = await db
     .update(feedback)
@@ -439,6 +443,8 @@ export const analyseFeedback = async (
       translationLanguage: summaryLanguage,
       summary: analysis?.summary ?? null,
       themes,
+      likes: phrases(analysis?.likes),
+      dislikes: phrases(analysis?.dislikes),
       status: transcript ? 'ready' : 'failed',
     })
     .where(eq(feedback.id, feedbackId))

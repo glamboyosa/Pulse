@@ -173,6 +173,8 @@ Then, in the route:
 | \`pulses.low\` | Tell the platform's team: when the pool reaches 0, feedback pages stop taking notes. |
 | \`ping\` | Nothing. It is a test. |
 
+Where the platform shows a note, show \`summary\`, \`likes\` and \`dislikes\`.
+
 Once the route is deployed, register it. Ask the user to run this, or run it with their key if they agree. The answer holds the \`secret\`, shown only once: the user must store it as \`PULSE_WEBHOOK_SECRET\`.
 
 \`\`\`sh

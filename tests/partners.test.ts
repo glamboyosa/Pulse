@@ -50,6 +50,8 @@ vi.mock('@/lib/ai/text-analysis', () => ({
     translation: 'The soup was cold.',
     summary: 'Cold soup.',
     themes: ['food'],
+    likes: [],
+    dislikes: ['cold soup'],
   }),
 }))
 const emails = vi.hoisted(() => ({
@@ -259,6 +261,8 @@ describe('processFeedback for a partner account', () => {
           status: 'ready',
           summary: 'Cold soup.',
           translation: 'The soup was cold.',
+          likes: [],
+          dislikes: ['cold soup'],
         },
       },
     })

@@ -161,6 +161,9 @@ export const feedback = pgTable('feedback', {
     .notNull(),
   summary: text('summary'),
   themes: text('themes').array().default([]).notNull(),
+  // Short phrases in the owner's summary language, e.g. "spicy jollof rice".
+  likes: text('likes').array().default([]).notNull(),
+  dislikes: text('dislikes').array().default([]).notNull(),
   duration: integer('duration'), // Duration in seconds
   // 'processing' until transcription and analysis finish, then 'ready' or 'failed'
   status: text('status').default('ready').notNull(),

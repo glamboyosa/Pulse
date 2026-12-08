@@ -52,6 +52,8 @@ const analysis = (sentiment: 'positive' | 'negative') => ({
   translation: null,
   summary: 'A note.',
   themes: [] as Array<string>,
+  likes: [] as Array<string>,
+  dislikes: [] as Array<string>,
 })
 
 const sessionCookie = async (user: { id: string; email: string }) =>

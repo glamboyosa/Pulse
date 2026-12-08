@@ -64,6 +64,8 @@ export const listFeedback = async (
       sentiment: f.sentiment as Feedback['sentiment'],
       summary: f.summary,
       themes: f.themes,
+      likes: f.likes,
+      dislikes: f.dislikes,
       language: f.translation ? f.language : null,
       translation: f.translation,
       translationLanguage: f.translationLanguage,

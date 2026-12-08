@@ -368,6 +368,8 @@ Pulse.open({
   "translation_language": "de",
   "summary": "…",
   "themes": ["wait time"],
+  "likes": ["jollof rice"],
+  "dislikes": ["20 minute wait for the bill"],
   "context": null
 }`,
       },
@@ -378,6 +380,10 @@ Pulse.open({
       {
         kind: 'text',
         text: "`status` is `processing`, `ready` or `failed` (nothing usable was said). A guest's reply address is never included.",
+      },
+      {
+        kind: 'text',
+        text: '`likes` and `dislikes` are short phrases in `translation_language`, up to five each, empty when the guest named nothing. Notes analysed before they were added have them empty.',
       },
     ],
   },
