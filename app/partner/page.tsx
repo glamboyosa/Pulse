@@ -189,7 +189,9 @@ export default async function PartnerDashboardPage({
           </div>
 
           <div className={`${card} space-y-4 p-6 shadow-brutal`}>
-            <h2 className={sectionTitle}>Buy pulses</h2>
+            <h2 id="buy" className={`${sectionTitle} scroll-mt-6`}>
+              Buy pulses
+            </h2>
             <PartnerTopupForm />
             {data.credits.length > 0 && (
               <details className="group border-t-2 border-foreground/15 pt-3">

@@ -2,6 +2,8 @@
 // and /docs/partners.md serves it as Markdown for partners' developers and
 // their AI assistants. /partners links to the page.
 
+import { PARTNER_TOPUPS } from '@/lib/pricing'
+
 /** Text uses `code`, **bold** and [links](https://…) inline. */
 export type PartnerDocBlock =
   | { kind: 'text'; text: string }
@@ -145,6 +147,11 @@ curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
             '`GET`',
             '`/balance`',
             '`pulses_remaining`, `low_balance_at`, and every credit.',
+          ],
+          [
+            '`POST`',
+            '`/balance/checkout`',
+            `Send \`{ "pulses": ${PARTNER_TOPUPS[1]} }\` (${PARTNER_TOPUPS.join(', ')}). Returns a checkout \`url\` anyone can pay by card; the pulses reach your pool once it is paid.`,
           ],
           [
             '`GET`',
@@ -460,7 +467,7 @@ Pulse.open({
           [
             '`pulses.low`',
             'The pool reached `low_balance_at`, or 0.',
-            '`{ pulses_remaining, low_balance_at }`',
+            '`{ pulses_remaining, low_balance_at, top_up_url }`',
           ],
           ['`ping`', 'You asked for a test.', '`{ message }`'],
         ],
@@ -500,7 +507,7 @@ Pulse.open({
     blocks: [
       {
         kind: 'text',
-        text: "Your accounts draw from your pool. An account's own pulses, if it bought any before joining you, go first. When the pool is empty, feedback pages stop taking notes, so watch `pulses.low`. Your contact gets an email at the same moment. To add pulses, top up from the partner dashboard, or write to support@pulseapp.click for an invoice. Your accounts can't buy pulses themselves; their dashboard says their pulses come with you.",
+        text: "Your accounts draw from your pool. An account's own pulses, if it bought any before joining you, go first. When the pool is empty, feedback pages stop taking notes, so watch `pulses.low`. Your contact gets an email at the same moment. To add pulses, your contact can follow the link in that email or `top_up_url` (both open the partner dashboard, which only your contact can sign in to). For a payment link anyone on your team can use, call `POST /balance/checkout`. Or write to support@pulseapp.click for an invoice. Your accounts can't buy pulses themselves; their dashboard says their pulses come with you.",
       },
     ],
   },

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sendFeedbackReceivedEmail } from '@/lib/email/feedback-received'
+import { sendPartnerLowPulseEmail } from '@/lib/email/partner-low-pulse'
 import { sendWeeklyDigestEmail } from '@/lib/email/weekly-digest'
 import { sendReplyToCustomer } from '@/lib/email/reply-to-customer'
 
@@ -143,5 +144,26 @@ describe('reply to a customer', () => {
     expect(payload.html).not.toContain('<b>We</b>')
     expect(payload.html).toContain("won't unless you write back")
     expect(options).toEqual({ idempotencyKey: 'reply/f-1' })
+  })
+})
+
+describe('partner low pulse email', () => {
+  it('links to top up and offers an invoice by reply', async () => {
+    await sendPartnerLowPulseEmail({
+      to: 'ops@pos.example.test',
+      partnerName: 'Test POS',
+      pulsesRemaining: 0,
+      topUpUrl: 'https://pulse.test/partner#buy',
+    })
+
+    const email = sent()
+    expect(email.subject).toBe('Your Pulse pool is empty')
+    expect(email.html).toContain('href="https://pulse.test/partner#buy"')
+    expect(email.text).toContain(
+      'Top up your pool: https://pulse.test/partner#buy',
+    )
+    expect(email.text).toContain(
+      'To pay by invoice instead, reply to this email.',
+    )
   })
 })
