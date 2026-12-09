@@ -20,6 +20,7 @@ import {
 } from '@/lib/email/feedback-received'
 import { escapeHtml } from '@/lib/utils/html'
 import { handlePartnerRequest } from '@/server/partner-approval'
+import { alertPurchase } from '@/server/source-alerts'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import {
   CheckoutError,
@@ -733,7 +734,20 @@ const app = new Elysia({ prefix: '/api' })
 
     // Errors below return 500 so Polar retries; both handlers are idempotent.
     if (event.type === 'order.paid') {
-      const result = await creditPaidOrder(paidOrder(event.data))
+      const order = paidOrder(event.data)
+      const result = await creditPaidOrder(order)
+      const alertTo = env.SIGNUP_ALERT_EMAIL
+      if (
+        alertTo &&
+        (result.status === 'credited' || result.status === 'credited_partner')
+      ) {
+        // After the response, so a failed alert never makes Polar retry.
+        after(() =>
+          alertPurchase(alertTo, result, order).catch((error: unknown) => {
+            console.error('[purchase alert]', error)
+          }),
+        )
+      }
       if (result.status === 'unmatched') {
         console.error('[polar] could not credit order', {
           orderId: event.data.id,
