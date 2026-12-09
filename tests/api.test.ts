@@ -10,7 +10,10 @@ import { orderPayload, signedWebhook } from './support/polar'
 import { feedback, otpCodes, users } from '@/db/schema'
 import { db } from '@/db/index'
 
-const background = vi.hoisted(() => ({ tasks: [] as Array<() => unknown> }))
+const background = vi.hoisted(() => {
+  process.env.SIGNUP_ALERT_EMAIL = 'founder@example.test'
+  return { tasks: [] as Array<() => unknown> }
+})
 vi.mock('next/server', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   after: (task: () => unknown) => background.tasks.push(task),
@@ -46,6 +49,8 @@ const sendOTPEmail = vi.hoisted(() =>
   }),
 )
 vi.mock('@/lib/email', () => ({ sendOTPEmail }))
+const sendPurchaseAlert = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/email/source-alerts', () => ({ sendPurchaseAlert }))
 vi.mock('@/lib/email/feedback-received', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   sendFeedbackReceivedEmail: vi.fn().mockResolvedValue(undefined),
@@ -113,6 +118,7 @@ const submit = (
 beforeEach(async () => {
   await resetDatabase()
   background.tasks.length = 0
+  sendPurchaseAlert.mockReset().mockResolvedValue(undefined)
   sentOtps.length = 0
   sendOTPEmail.mockReset().mockImplementation((args) => {
     sentOtps.push(args)
@@ -451,6 +457,31 @@ describe('Polar webhook', () => {
     for (let i = 0; i < 3; i++)
       expect((await deliver('order.paid', paid)).status).toBe(200)
     expect(await pulsesOf(owner.id)).toBe(25)
+  })
+
+  it('tells the founder once who bought, and the link they came from', async () => {
+    const owner = await createBusiness({
+      pulsesRemaining: 0,
+      signupSource: 'remi',
+    })
+    const paid = orderPayload({
+      externalId: owner.id,
+      metadata: { pulses: '25' },
+      totalAmount: 900,
+    })
+    await deliver('order.paid', paid)
+    await deliver('order.paid', paid)
+    await deliver('order.paid', paid)
+    for (const task of background.tasks) await task()
+
+    expect(sendPurchaseAlert).toHaveBeenCalledOnce()
+    expect(sendPurchaseAlert).toHaveBeenCalledWith({
+      to: 'founder@example.test',
+      buyer: owner.email,
+      source: 'remi',
+      pulses: 25,
+      amount: '$9',
+    })
   })
 
   it('removes refunded pulses', async () => {

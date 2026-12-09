@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { NextRequest } from 'next/server'
+import { NextFetchEvent, NextRequest } from 'next/server'
 
 import { encrypt } from '../lib/session'
 import { proxy } from '../proxy'
@@ -386,6 +386,7 @@ describe('widget', () => {
     ).json()) as Account
     const response = await proxy(
       new NextRequest(`https://pulse.test/embed/${account.widget.key}`),
+      { waitUntil: () => {} } as unknown as NextFetchEvent,
     )
     expect(response.headers.get('content-security-policy')).toBe(
       'frame-ancestors https://app.example.test https://staging.example.test',
