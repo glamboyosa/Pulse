@@ -20,15 +20,54 @@ export type PartnerDocSection = {
 export const partnerDocsIntro = (appUrl: string): Array<PartnerDocBlock> => [
   {
     kind: 'text',
-    text: 'For software that serves restaurants, shops, hotels or events and offers Pulse to the businesses that use it. A partner owns many Pulse accounts (one per location), pays for their pulses from one shared pool, sets the theme their feedback pages start from, and gets feedback through webhooks and a read API.',
+    text: 'Create a location, give each table a feedback link and receive notes by webhook or API. All locations share one pulse balance.',
+  },
+  {
+    kind: 'text',
+    text: `[OpenAPI 3.1](${appUrl}/partner-v1.json) · [Local sandbox](${appUrl}/docs/partners#sandbox)`,
   },
   { kind: 'text', text: `Base URL: \`${appUrl}/api/partner/v1\`` },
 ]
 
 export const partnerDocs = (appUrl: string): Array<PartnerDocSection> => [
   {
+    id: 'sandbox',
+    title: 'Try it locally',
+    blocks: [
+      {
+        kind: 'text',
+        text: `Run the [sandbox](${appUrl}/partner-sandbox.mjs) with Node 22+. It simulates setup and feedback in memory. No live keys, billing or webhooks. Restart to reset.`,
+      },
+      {
+        kind: 'code',
+        language: 'sh',
+        code: `curl -fsS "${appUrl}/partner-sandbox.mjs" -o partner-sandbox.mjs
+node partner-sandbox.mjs`,
+      },
+      {
+        kind: 'text',
+        text: 'In a second terminal, create a location and table. Open the returned `feedback_url` and send the sample.',
+      },
+      {
+        kind: 'code',
+        language: 'sh',
+        code: `demo=http://127.0.0.1:4381/api/partner/v1
+auth="Authorization: Bearer pk_test_local"
+curl -fsS -X PUT "$demo/accounts/demo-001" -H "$auth" \\
+  --json '{"name":"Test Café 130","email":"owner@example.test"}'
+curl -fsS -X PUT "$demo/accounts/demo-001/spots/table-1" -H "$auth" \\
+  --json '{"name":"Table 1"}'`,
+      },
+      {
+        kind: 'code',
+        language: 'sh',
+        code: `curl -fsS "$demo/feedback?account=demo-001" -H "$auth"`,
+      },
+    ],
+  },
+  {
     id: 'first-15-minutes',
-    title: 'Your first feedback link',
+    title: 'Your first live feedback link',
     blocks: [
       {
         kind: 'text',
@@ -444,7 +483,7 @@ Pulse.open({
         rows: [
           [
             '`feedback.created`',
-            'A note has been transcribed and analysed.',
+            'First processing result. Check `status`. A failed note can have a null transcript and update later.',
             '`{ feedback }`',
           ],
           [
