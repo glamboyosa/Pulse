@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import {
+  MapPin,
+  Mic,
   BellRing,
   Code2,
   Languages,
@@ -10,6 +12,8 @@ import {
 
 import { getCurrentUser } from '../actions/auth'
 import { appUrl, pageMetadata } from '../layout'
+import { FeatureGrid, Steps } from '@/components/landing/feature-grid'
+import { CodeExample } from '@/components/landing/code-example'
 import { PulseLogo } from '@/components/pulse-logo'
 import { Button } from '@/components/ui/button'
 import { PACKS, formatLocalApprox, formatUsd } from '@/lib/pricing'
@@ -28,14 +32,17 @@ export const metadata = pageMetadata({
 
 const STEPS = [
   {
+    icon: Code2,
     title: 'Paste one script tag',
     body: 'Turn the widget on in settings, list your sites and paste the snippet before </body>. No build step and no SDK.',
   },
   {
+    icon: Mic,
     title: 'Users tap and talk',
     body: 'A feedback button sits in the corner. Users record a short voice note, in any language, without leaving the page.',
   },
   {
+    icon: MapPin,
     title: 'You get the what and the where',
     body: 'Each note arrives transcribed, translated and summarised, with the page, browser and app version it came from.',
   },
@@ -74,8 +81,11 @@ const FEATURES = [
   },
 ]
 
-const SNIPPET = `<script src="https://www.pulseapp.click/widget.js"
-        data-key="pk_your_key" async></script>`
+const SNIPPET = `<script
+  src="https://www.pulseapp.click/widget.js"
+  data-key="pk_your_key"
+  async
+></script>`
 
 const smallestPack = PACKS[0]
 
@@ -199,25 +209,14 @@ export default async function SoftwarePage() {
             <h2 className="mb-12 text-4xl font-extrabold tracking-tight md:text-5xl">
               How it works
             </h2>
-            <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step) => (
-                <li
-                  key={step.title}
-                  className="border-t-2 border-foreground pt-5"
-                >
-                  <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
-                  <p className="font-medium text-muted-foreground">
-                    {step.body}
-                  </p>
-                </li>
-              ))}
-            </ol>
-            <pre
-              tabIndex={0}
-              className="mt-10 overflow-x-auto rounded-lg border-2 border-foreground bg-card p-5 text-sm shadow-brutal"
-            >
-              <code>{SNIPPET}</code>
-            </pre>
+            <Steps steps={STEPS} />
+            <div className="mt-10">
+              <CodeExample
+                language="HTML"
+                label="Widget installation"
+                code={SNIPPET}
+              />
+            </div>
             <p className="mt-4 font-semibold">
               <Link
                 href="/docs/widget"
@@ -235,21 +234,7 @@ export default async function SoftwarePage() {
             <h2 className="mb-12 max-w-[20ch] text-4xl font-extrabold tracking-tight md:text-5xl">
               Feedback you can act on, not just read
             </h2>
-            <ul className="grid gap-px overflow-hidden rounded-lg border-2 border-foreground bg-foreground sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title: name, body }) => (
-                <li key={name} className="bg-card p-6">
-                  <Icon
-                    className="mb-4 size-7"
-                    strokeWidth={2.25}
-                    aria-hidden="true"
-                  />
-                  <h3 className="mb-2 text-xl font-bold leading-tight">
-                    {name}
-                  </h3>
-                  <p className="font-medium text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ul>
+            <FeatureGrid features={FEATURES} />
           </div>
         </section>
 

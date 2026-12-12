@@ -2,6 +2,9 @@ import Link from 'next/link'
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import {
+  Headphones,
+  Mic,
+  QrCode,
   BellRing,
   Languages,
   MapPin,
@@ -12,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react'
 
+import { Questions } from '@/components/landing/guide-page'
 import { getCurrentUser } from './actions/auth'
 import {
   appUrl,
@@ -22,6 +26,7 @@ import {
 import type { Metadata } from 'next'
 import { BranchesMock } from '@/components/landing/branches-mock'
 import { HeroMock } from '@/components/landing/hero-mock'
+import { FeatureGrid, Steps } from '@/components/landing/feature-grid'
 import { PulseLogo } from '@/components/pulse-logo'
 import { Button } from '@/components/ui/button'
 import {
@@ -40,20 +45,28 @@ import { getLocalPricing } from '@/server/local-pricing'
 
 const STEPS = [
   {
+    icon: QrCode,
     title: 'Put a QR code on the table',
     body: 'Print a table tent or sticker in one click. One code per branch or table if you like.',
   },
   {
+    icon: Mic,
     title: 'Customers talk for a minute',
     body: 'They scan, tap record and say what they think, in any language. No app, no account, no form.',
   },
   {
+    icon: Headphones,
     title: 'You hear it, then fix it',
     body: 'Every note arrives transcribed, translated and summarised. Unhappy ones reach your inbox straight away.',
   },
 ]
 
 const FEATURES = [
+  {
+    icon: Headphones,
+    title: 'Play voice notes in order',
+    body: 'Pick a Spot or filter by sentiment, then press Play all to hear the matching recordings.',
+  },
   {
     icon: Languages,
     title: 'Any language, read in yours',
@@ -76,7 +89,7 @@ const FEATURES = [
   },
   {
     icon: Star,
-    title: 'Your page, with a Google review prompt',
+    title: 'Google review prompts',
     body: 'Your logo and question on the page. After sending, everyone sees your thank-you offer and a link to review you on Google.',
   },
   {
@@ -301,19 +314,7 @@ export default async function HomePage() {
             <h2 className="mb-12 text-5xl font-extrabold tracking-tighter md:text-7xl">
               Scan. Speak. Act.
             </h2>
-            <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step) => (
-                <li
-                  key={step.title}
-                  className="border-t-2 border-foreground pt-5"
-                >
-                  <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
-                  <p className="font-medium text-muted-foreground">
-                    {step.body}
-                  </p>
-                </li>
-              ))}
-            </ol>
+            <Steps steps={STEPS} />
           </div>
         </section>
 
@@ -345,28 +346,13 @@ export default async function HomePage() {
         </section>
         <section
           id="features"
-          className="scroll-mt-4 border-b-2 border-foreground bg-secondary"
+          className="scroll-mt-4 border-b-2 border-foreground"
         >
           <div className="mx-auto max-w-7xl px-5 py-16">
             <h2 className="mb-10 text-4xl font-extrabold tracking-tighter md:text-6xl">
               From a note to a fix.
             </h2>
-            <ul className="grid gap-x-16 gap-y-8 md:grid-cols-2">
-              {FEATURES.map(({ icon: Icon, title, body }) => (
-                <li
-                  key={title}
-                  className="flex gap-4 border-t-2 border-foreground pt-5"
-                >
-                  <Icon aria-hidden="true" className="mt-1 size-6 shrink-0" />
-                  <div>
-                    <h3 className="mb-1 text-2xl font-bold">{title}</h3>
-                    <p className="max-w-[52ch] font-medium text-muted-foreground">
-                      {body}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <FeatureGrid features={FEATURES} />
           </div>
         </section>
         <section
@@ -456,19 +442,7 @@ export default async function HomePage() {
             <h2 className="mb-10 text-4xl font-extrabold tracking-tight md:text-5xl">
               Questions
             </h2>
-            <div className="divide-y-2 divide-foreground">
-              {FAQS.map(({ q, a }) => (
-                <div
-                  key={q}
-                  className="grid gap-2 py-6 md:grid-cols-[2fr_3fr] md:gap-10"
-                >
-                  <h3 className="text-xl font-bold">{q}</h3>
-                  <p className="max-w-[65ch] font-medium text-muted-foreground">
-                    {a}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <Questions faqs={FAQS} />
           </div>
         </section>
 

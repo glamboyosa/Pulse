@@ -63,12 +63,15 @@ export function FeedbackTranscript({
   }, [feedbackId, state, router])
 
   return (
-    <div className="bg-secondary border-2 border-foreground p-6">
-      <h2 className="text-xl font-black mb-4">
+    <div className="border-t border-foreground/25 pt-5">
+      <h2 className="mb-2 font-mono text-xs font-bold uppercase tracking-wider">
         {language ? `Original (${language})` : 'Transcript'}
       </h2>
       {transcript ? (
-        <p className="font-semibold leading-relaxed whitespace-pre-wrap">
+        <p
+          dir="auto"
+          className="text-lg font-bold leading-snug whitespace-pre-wrap sm:text-xl"
+        >
           {transcript}
         </p>
       ) : (

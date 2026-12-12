@@ -1,3 +1,4 @@
+import { Plus } from 'lucide-react'
 import Link from 'next/link'
 
 import { PulseLogo } from '@/components/pulse-logo'
@@ -5,6 +6,29 @@ import { Button } from '@/components/ui/button'
 import { faqJsonLd, jsonLdScript } from '@/lib/structured-data'
 
 export type Faq = { q: string; a: string }
+
+export const Questions = ({ faqs }: { faqs: ReadonlyArray<Faq> }) => (
+  <div className="grid gap-4">
+    {faqs.map(({ q, a }) => (
+      <details
+        key={q}
+        className="group rounded-xl border-2 border-foreground bg-card shadow-brutal-sm open:bg-accent open:text-black"
+      >
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-xl p-4 text-lg font-extrabold leading-tight tracking-tight focus-visible:outline-2 focus-visible:outline-offset-4 sm:px-6 sm:py-5 sm:text-xl [&::-webkit-details-marker]:hidden">
+          {q}
+          <Plus
+            aria-hidden="true"
+            strokeWidth={2.5}
+            className="size-6 shrink-0 group-open:rotate-45 motion-safe:transition-transform"
+          />
+        </summary>
+        <p className="max-w-[70ch] px-4 pb-5 font-medium leading-relaxed sm:px-6">
+          {a}
+        </p>
+      </details>
+    ))}
+  </div>
+)
 
 /**
  * A page for one buyer question (a use case or a comparison), styled like
@@ -86,16 +110,7 @@ export const GuidePage = ({
       {children}
 
       <GuideSection heading="Questions" tinted={faqTinted}>
-        <div className="divide-y-2 divide-foreground rounded-lg border-2 border-foreground bg-card shadow-brutal">
-          {faqs.map(({ q, a }) => (
-            <div key={q} className="space-y-2 p-6">
-              <h3 className="text-xl font-bold leading-tight">{q}</h3>
-              <p className="max-w-[70ch] font-medium text-muted-foreground">
-                {a}
-              </p>
-            </div>
-          ))}
-        </div>
+        <Questions faqs={faqs} />
       </GuideSection>
 
       <section className="bg-foreground text-background">

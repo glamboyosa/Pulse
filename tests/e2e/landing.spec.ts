@@ -27,10 +27,40 @@ test('picking a place on the landing shows only its notes', async ({
   await expect(page.getByText('The table wobbled')).toBeHidden()
 })
 
+test('copying each integration example preserves the displayed code', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  for (const [path, labels] of [
+    ['/software', ['HTML']],
+    ['/partners', ['JSON', 'cURL']],
+  ] as const) {
+    await page.goto(path)
+    for (const language of labels) {
+      const example = page
+        .getByRole('figure')
+        .filter({ has: page.getByText(language, { exact: true }) })
+      const code = await example.locator('code').innerText()
+      await example.getByRole('button', { name: /Copy/ }).click()
+      await expect(example.getByText('Copied', { exact: true })).toBeVisible()
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+        code,
+      )
+    }
+  }
+})
+
 test('public pages never scroll sideways, from phone to desktop', async ({
   page,
 }) => {
-  for (const path of ['/', '/restaurants', '/compare/google-reviews']) {
+  for (const path of [
+    '/',
+    '/software',
+    '/partners',
+    '/restaurants',
+    '/compare/google-reviews',
+  ]) {
     for (const width of [320, 390, 768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 900 })
       await page.goto(path)
@@ -69,4 +99,15 @@ test('the example voice note plays itself, unless the visitor asks for less moti
     }
     await context.close()
   }
+})
+
+test('FAQ answers open and close from the keyboard', async ({ page }) => {
+  await page.goto('/')
+  const question = page.getByText('What is a pulse?', { exact: true })
+  const answer = page.getByText(/^One piece of feedback:/)
+  await expect(answer).toBeHidden()
+  await question.press('Enter')
+  await expect(answer).toBeVisible()
+  await question.press('Space')
+  await expect(answer).toBeHidden()
 })
