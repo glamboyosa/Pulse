@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useQuery } from '@tanstack/react-query'
 
+import { NowPlaying, useThemePlaylist } from '@/components/theme-player'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -177,16 +178,32 @@ const EMPTY_FEEDBACK: Array<Feedback> = []
 
 const FRESH_NOTE_MS = 5 * 60 * 1000
 
-export function FeedbackList({
+export const FeedbackList = ({
   initialData = EMPTY_FEEDBACK,
-}: FeedbackListProps) {
+}: FeedbackListProps) => {
+  const playlist = useThemePlaylist()
+  return (
+    <div>
+      <FeedbackResults initialData={initialData} playlist={playlist} />
+      <NowPlaying playlist={playlist} />
+    </div>
+  )
+}
+
+const FeedbackResults = ({
+  initialData,
+  playlist,
+}: {
+  initialData: Array<Feedback>
+  playlist: ReturnType<typeof useThemePlaylist>
+}) => {
   const router = useRouter()
-  const [playingId, setPlayingId] = useState<string | null>(null)
-  const [playError, setPlayError] = useState<string | null>(null)
+  const { playing } = playlist
+  const currentId = playing?.tracks[playing.index].id
+  const playingId = playing?.paused ? null : currentId
   const [filter, setFilter] =
     useState<(typeof SENTIMENT_FILTERS)[number]['value']>('all')
   const [spotFilter, setSpotFilter] = useState('all')
-  const audioRef = useRef<HTMLAudioElement | null>(null)
 
   const { data: feedbackData, error: queryError } = useQuery({
     queryKey: ['feedback'],
@@ -251,43 +268,11 @@ export function FeedbackList({
       (activeSpot === 'all' || f.spot?.id === activeSpot),
   )
 
-  useEffect(() => () => audioRef.current?.pause(), [])
-
-  // Plays straight from the click, with no await before play(): Safari
-  // refuses play() once the click's user activation has been spent.
-  const togglePlay = (e: React.MouseEvent, item: Feedback) => {
-    e.stopPropagation()
-    setPlayError(null)
-
-    const current = audioRef.current
-    if (current && playingId === item.id) {
-      current.pause()
-      setPlayingId(null)
-      return
-    }
-    current?.pause()
-
-    if (!item.audioUrl) {
-      setPlayError('This recording has no audio.')
-      return
-    }
-    const audio = new Audio(item.audioUrl)
-    audioRef.current = audio
-    audio.addEventListener('ended', () => setPlayingId(null))
-    audio.addEventListener('error', () => {
-      setPlayingId(null)
-      setPlayError("This recording couldn't be played. Refresh and try again.")
-    })
-    audio
-      .play()
-      .then(() => setPlayingId(item.id))
-      .catch(() => {
-        setPlayingId(null)
-        setPlayError(
-          "This recording couldn't be played. Refresh and try again.",
-        )
-      })
-  }
+  const recordings = filteredFeedback.filter(
+    (note) => !note.typed && note.audioUrl,
+  )
+  const queue = 'Feedback'
+  const isQueue = playing?.theme === queue
 
   const handleViewFeedback = (feedbackId: string) => {
     router.push(`/feedback/${feedbackId}`)
@@ -337,8 +322,11 @@ export function FeedbackList({
               variant={filter === value ? 'default' : 'outline'}
               size="sm"
               aria-pressed={filter === value}
-              onClick={() => setFilter(value)}
-              className="font-bold border-2 border-foreground shadow-brutal-sm"
+              onClick={() => {
+                if (value !== filter) playlist.stop()
+                setFilter(value)
+              }}
+              className="min-h-11 px-2 max-[360px]:text-xs font-bold border-2 border-foreground shadow-brutal-sm sm:px-3"
             >
               {label}
             </Button>
@@ -346,28 +334,61 @@ export function FeedbackList({
         </div>
       </div>
 
-      {spotOptions.length > 0 && (
-        <div className="mb-6 flex items-center gap-3">
-          <label
-            htmlFor="spot-filter"
-            className="shrink-0 text-sm font-bold whitespace-nowrap uppercase"
-          >
-            Left at
-          </label>
-          <Select value={activeSpot} onValueChange={setSpotFilter}>
-            <SelectTrigger id="spot-filter">
-              {/* Given directly, so the server-rendered page shows it too. */}
-              <SelectValue>{spotLabel ?? 'All branches & tables'}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All branches &amp; tables</SelectItem>
-              {spotOptions.map(([id, label]) => (
-                <SelectItem key={id} value={id}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      {(spotOptions.length > 0 || recordings.length > 0) && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          {spotOptions.length > 0 && (
+            <div className="flex min-w-0 items-center gap-2">
+              <label
+                htmlFor="spot-filter"
+                className="shrink-0 text-sm font-bold whitespace-nowrap uppercase"
+              >
+                Left at
+              </label>
+              <Select
+                value={activeSpot}
+                onValueChange={(value) => {
+                  playlist.stop()
+                  setSpotFilter(value)
+                }}
+              >
+                <SelectTrigger id="spot-filter" className="min-w-0">
+                  {/* Given directly, so the server-rendered page shows it too. */}
+                  <SelectValue>{spotLabel ?? 'All Spots'}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Spots</SelectItem>
+                  {spotOptions.map(([id, label]) => (
+                    <SelectItem key={id} value={id}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+          {recordings.length > 0 && (
+            <Button
+              variant="accent"
+              className="min-h-11 rounded-full px-3"
+              data-play-theme={queue}
+              onClick={() =>
+                isQueue
+                  ? playlist.togglePause()
+                  : playlist.start(queue, recordings)
+              }
+            >
+              {isQueue && !playing.paused ? (
+                <Pause fill="currentColor" />
+              ) : (
+                <Play fill="currentColor" />
+              )}
+              {isQueue
+                ? playing.paused
+                  ? 'Resume all'
+                  : 'Pause all'
+                : 'Play all'}
+            </Button>
+          )}
         </div>
       )}
       <p role="status" className="sr-only">
@@ -395,14 +416,6 @@ export function FeedbackList({
     <div>
       {filters}
 
-      {playError && (
-        <p
-          role="alert"
-          className="mb-4 border-2 border-foreground bg-destructive/10 p-3 font-bold"
-        >
-          {playError}
-        </p>
-      )}
       <div className="space-y-4">
         {filteredFeedback.map((item, index) => (
           <Card
@@ -420,17 +433,27 @@ export function FeedbackList({
               handleViewFeedback(item.id)
             }}
           >
-            <div className="flex items-start gap-4">
+            <div className="flex items-start gap-2 sm:gap-4">
               {!item.typed ? (
                 <Tooltip content={playingId === item.id ? 'Pause' : 'Play'}>
                   <Button
                     size="icon"
                     variant="outline"
-                    onClick={(e) => togglePlay(e, item)}
+                    data-play-theme={
+                      currentId === item.id && !isQueue
+                        ? 'Voice note'
+                        : undefined
+                    }
+                    disabled={!item.audioUrl}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      if (currentId === item.id) playlist.togglePause()
+                      else playlist.start('Voice note', [item])
+                    }}
                     aria-label={`${
                       playingId === item.id ? 'Pause' : 'Play'
                     } recording from ${item.displayName}`}
-                    className="shrink-0 w-12 h-12 border-2 border-foreground shadow-brutal-sm hover:bg-primary hover:text-primary-foreground transition-colors"
+                    className="size-11 shrink-0 rounded-full border-2 border-foreground bg-accent shadow-brutal-sm hover:bg-accent md:size-12"
                   >
                     {playingId === item.id ? (
                       <Pause className="w-5 h-5" fill="currentColor" />
@@ -450,11 +473,11 @@ export function FeedbackList({
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between mb-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="mb-1 flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
                       <h3 className="text-lg font-bold">{item.displayName}</h3>
                       {item.sentiment && (
                         <span
-                          className={`rounded-md border-2 border-foreground px-1.5 text-xs font-bold uppercase ${SENTIMENT_STYLE[item.sentiment].className}`}
+                          className={`rounded-full border-2 border-foreground px-2 text-xs font-bold uppercase ${SENTIMENT_STYLE[item.sentiment].className}`}
                         >
                           {SENTIMENT_STYLE[item.sentiment].label}
                         </span>
@@ -490,7 +513,7 @@ export function FeedbackList({
                         </Link>
                       </Button>
                     </Tooltip>
-                    <ArrowRight className="w-5 h-5 text-muted-foreground group-hover:text-primary group-hover:translate-x-1 transition-transform" />
+                    <ArrowRight className="hidden size-5 text-muted-foreground sm:block group-hover:text-primary group-hover:translate-x-1 transition-transform" />
                   </div>
                 </div>
                 {item.summary && (

@@ -200,8 +200,8 @@ function SpotsExample() {
         <ExamplePlace index={place} /> branch gets its own QR code
       </p>
       <p className="font-semibold text-muted-foreground">
-        Feedback left through it is tagged with that name, so you can see how
-        each branch, table or event is doing.
+        A Spot can also be a table, a festival venue or an event you cater. Its
+        link and QR code tag each note with the Spot’s name.
       </p>
     </div>
   )
@@ -275,9 +275,7 @@ export function SpotsSection({
     <Card className="p-6 border-2 border-foreground shadow-brutal-lg bg-card">
       <div className="flex items-center gap-3 mb-4">
         <MapPin className="size-6" strokeWidth={2.5} />
-        <h2 className="text-2xl font-extrabold tracking-tight">
-          Branches &amp; tables
-        </h2>
+        <h2 className="text-2xl font-extrabold tracking-tight">Spots</h2>
       </div>
       {spots.length === 0 && <SpotsExample />}
 
@@ -295,7 +293,7 @@ export function SpotsSection({
           id="spot-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Table 4, Lekki branch…"
+          placeholder="Table 4, food festival…"
           maxLength={60}
           className="border-2 border-foreground font-semibold text-base"
         />

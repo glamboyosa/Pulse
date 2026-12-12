@@ -157,3 +157,48 @@ test('an expired link is refreshed and a dead recording is skipped', async ({
   ).toBeVisible()
   await expect(status).toHaveCount(0)
 })
+
+test('the inbox plays the filtered recordings and still opens each note', async ({
+  page,
+}, testInfo) => {
+  await signedUp(page, 'inbox-' + testInfo.project.name)
+  await serveRecordings(page)
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Negative', exact: true }).click()
+  await page.getByRole('button', { name: 'Play all', exact: true }).click()
+  const bar = page.locator('[data-now-playing]')
+  await expect(bar).toContainText('1 of 2')
+  await expect(bar).toContainText('Tunde')
+  await page.getByRole('button', { name: 'Pause all' }).click()
+  await expect(
+    bar.getByRole('button', { name: 'Resume recording' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Resume all' }).click()
+  await bar.getByRole('button', { name: /next/i }).click()
+  await expect(bar).toContainText('Sam')
+  await page.getByRole('button', { name: 'All', exact: true }).click()
+  await expect(bar).toBeHidden()
+  await page.getByRole('button', { name: 'Play recording from Ama' }).click()
+  await expect(bar).toContainText('Ama')
+  await bar.getByRole('button', { name: 'Stop' }).press('Enter')
+  await expect(
+    page.getByRole('button', { name: 'Play recording from Ama' }),
+  ).toBeFocused()
+  await page.getByRole('link', { name: 'View transcript from Ama' }).click()
+  await expect(page).toHaveURL(/\/feedback\//)
+})
+
+test('the inbox clears an unavailable recording warning when the filter changes', async ({
+  page,
+}, testInfo) => {
+  await signedUp(page, 'unavailable-' + testInfo.project.name)
+  await serveRecordings(page, { refuse: () => true })
+  await page.goto('/dashboard')
+  await page.getByRole('button', { name: 'Play recording from Ama' }).click()
+  const warning = page
+    .getByText("One recording couldn't be played.", { exact: true })
+    .last()
+  await expect(warning).toBeInViewport()
+  await page.getByRole('button', { name: 'Negative', exact: true }).click()
+  await expect(warning).toHaveCount(0)
+})

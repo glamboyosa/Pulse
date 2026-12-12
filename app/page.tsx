@@ -71,8 +71,8 @@ const FEATURES = [
   },
   {
     icon: MapPin,
-    title: 'Branches & tables',
-    body: 'Give each place its own QR code and see which one the feedback came from.',
+    title: 'Filter by Spot',
+    body: 'Compare service at different venues or find every note from last weekend’s pop-up.',
   },
   {
     icon: Star,
@@ -169,7 +169,7 @@ export default async function HomePage() {
   const localPricing = await getLocalPricing()
 
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="min-h-dvh bg-background [overflow-wrap:anywhere]">
       {[organizationJsonLd(appUrl), faqJsonLd(FAQS)].map((data) => (
         <script
           key={String(data['@type'])}
@@ -178,14 +178,17 @@ export default async function HomePage() {
         />
       ))}
       <header className="border-b-2 border-foreground">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
           <Link href="/" className="flex items-center gap-2.5">
             <PulseLogo className="size-8" />
-            <span className="font-display text-2xl font-extrabold tracking-tight">
+            <span className="font-display text-3xl font-extrabold tracking-tighter">
               Pulse
             </span>
           </Link>
-          <nav aria-label="Main" className="flex items-center gap-1 md:gap-6">
+          <nav
+            aria-label="Main"
+            className="flex flex-wrap items-center gap-1 md:gap-6"
+          >
             <a
               href="#how-it-works"
               className="hidden font-semibold hover:underline md:inline"
@@ -232,66 +235,78 @@ export default async function HomePage() {
       </header>
 
       <main id="main">
-        <section className="border-b-2 border-foreground">
-          <div className="mx-auto grid max-w-6xl items-center gap-16 px-4 pt-14 pb-24 md:grid-cols-[1.1fr_1fr] md:pt-20 md:pb-28">
-            <div>
-              <p className="mb-5 inline-block rounded-md border-2 border-foreground bg-accent px-3 py-1 text-sm font-bold">
-                Voice feedback for restaurants, shops and events
-              </p>
-              <h1 className="mb-6 text-5xl leading-[0.95] font-extrabold tracking-tight md:text-7xl">
-                Hear what your customers really think.
-              </h1>
-              <p className="mb-8 max-w-[52ch] text-lg font-medium text-muted-foreground md:text-xl">
-                They scan a QR code and leave a voice note, in any language. You
-                get the transcript, a translation into your language, an alert
-                when someone is unhappy, and a weekly list of what to fix.
-              </p>
-              <div className="flex flex-wrap items-center gap-4">
-                <Button asChild size="lg">
-                  <Link href={cta.href}>{cta.label}</Link>
-                </Button>
-                <Button asChild size="lg" variant="outline">
-                  <a href="#how-it-works">See how it works</a>
-                </Button>
-              </div>
-              <p className="mt-6 text-sm font-semibold text-muted-foreground">
-                No credit card needed · No app for customers · No subscription ·
-                Pulses never expire
-              </p>
-              <p className="mt-3 text-sm font-semibold">
-                Building software?{' '}
-                <Link href="/software" className="underline underline-offset-4">
-                  Add a voice feedback button to your app
+        <section className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 py-12 sm:px-8 lg:grid-cols-[minmax(0,1.06fr)_minmax(0,1fr)] lg:gap-16 lg:py-24">
+          <div className="min-w-0">
+            <p className="flex items-center gap-2 font-mono text-xs font-bold tracking-wider uppercase before:size-3 before:rounded-full before:border-2 before:border-foreground before:bg-orange-400">
+              Voice feedback for businesses
+            </p>
+            <h1 className="my-6 text-[min(6.4rem,calc(10vw+1rem))] leading-[0.94] font-extrabold tracking-[-0.066em] lg:text-[min(6.4rem,calc(6vw+1rem))]">
+              Hear what
+              <br /> customers
+              <br />{' '}
+              <span className="relative isolate before:absolute before:inset-x-0 before:bottom-[.1em] before:-z-10 before:h-[.23em] before:-rotate-2 before:bg-accent">
+                really think.
+              </span>
+            </h1>
+            <p className="max-w-[46ch] text-base font-medium leading-relaxed md:text-lg">
+              Customers scan a QR code and leave a voice note in any language.
+              You get a summary, an alert for unhappy customers and a Monday
+              list of what to fix.
+            </p>
+            <div className="mt-7 flex flex-wrap items-center gap-4">
+              <Button asChild size="lg" variant="accent">
+                <Link href={cta.href}>
+                  {user ? 'Dashboard' : 'Start free'}{' '}
+                  <span aria-hidden="true">→</span>
                 </Link>
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                Software for restaurants, shops or hotels?{' '}
-                <Link href="/partners" className="underline underline-offset-4">
-                  Offer Pulse to your customers
-                </Link>
-              </p>
+              </Button>
+              {!user && (
+                <span className="text-sm font-semibold">
+                  5 free pulses · No card
+                </span>
+              )}
             </div>
-            <HeroMock />
           </div>
+          <HeroMock />
         </section>
-
+        <nav
+          aria-label="Pulse for"
+          className="border-y-2 border-foreground bg-accent"
+        >
+          <div className="mx-auto grid max-w-7xl grid-cols-2 gap-1 px-4 py-3 font-display text-xl font-extrabold tracking-tight sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:text-2xl lg:text-3xl">
+            {[
+              ['Restaurants', '/restaurants'],
+              ['Events', '#spots'],
+              ['Software', '/software'],
+              ['Partners', '/partners'],
+            ].map(([name, href]) => (
+              <Link
+                key={name}
+                href={href}
+                className="flex min-h-12 items-center justify-center gap-2 hover:underline"
+              >
+                {name}{' '}
+                <span aria-hidden="true">
+                  {href.startsWith('#') ? '↓' : '↗'}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </nav>
         <section
           id="how-it-works"
           className="scroll-mt-4 border-b-2 border-foreground bg-secondary"
         >
-          <div className="mx-auto max-w-6xl px-4 py-20">
-            <h2 className="mb-12 text-4xl font-extrabold tracking-tight md:text-5xl">
-              How it works
+          <div className="mx-auto max-w-7xl px-5 py-20">
+            <h2 className="mb-12 text-5xl font-extrabold tracking-tighter md:text-7xl">
+              Scan. Speak. Act.
             </h2>
             <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step, i) => (
+              {STEPS.map((step) => (
                 <li
                   key={step.title}
-                  className="rounded-lg border-2 border-foreground bg-card p-6 shadow-brutal"
+                  className="border-t-2 border-foreground pt-5"
                 >
-                  <span className="mb-4 flex size-12 items-center justify-center rounded-md border-2 border-foreground bg-accent font-display text-2xl font-extrabold">
-                    {i + 1}
-                  </span>
                   <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
                   <p className="font-medium text-muted-foreground">
                     {step.body}
@@ -303,56 +318,62 @@ export default async function HomePage() {
         </section>
 
         <section
-          id="features"
+          id="spots"
           className="scroll-mt-4 border-b-2 border-foreground"
         >
-          <div className="mx-auto max-w-6xl px-4 py-20">
-            <h2 className="mb-4 max-w-[20ch] text-4xl font-extrabold tracking-tight md:text-5xl">
-              Everything a busy owner needs, nothing they don’t
-            </h2>
-            <p className="mb-12 max-w-[60ch] text-lg font-medium text-muted-foreground">
-              Built for places where customers won’t fill in a form but will
-              happily tell you what they think.
-            </p>
-            <ul className="grid gap-px overflow-hidden rounded-lg border-2 border-foreground bg-foreground sm:grid-cols-2 lg:grid-cols-4">
-              {FEATURES.map(({ icon: Icon, title, body }) => (
-                <li key={title} className="bg-card p-6">
-                  <Icon
-                    className="mb-4 size-7"
-                    strokeWidth={2.25}
-                    aria-hidden="true"
-                  />
-                  <h3 className="mb-2 text-xl font-bold leading-tight">
-                    {title}
-                  </h3>
-                  <p className="font-medium text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        <section className="border-b-2 border-foreground">
-          <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 py-20 md:grid-cols-2 md:gap-16">
+          <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-5 py-16 lg:grid-cols-2 lg:gap-20 lg:py-24">
             <div>
-              <h2 className="mb-4 text-4xl font-extrabold tracking-tight md:text-5xl">
-                Running more than one branch?
+              <p className="mb-4 font-mono text-sm font-bold tracking-wider uppercase">
+                Spots
+              </p>
+              <h2 className="mb-6 max-w-[13ch] text-5xl leading-[.96] font-extrabold tracking-tighter md:text-7xl">
+                Know where it happened.
               </h2>
-              <p className="max-w-[52ch] text-lg font-medium text-muted-foreground">
-                Each branch, table or event gets its own QR code, and every note
-                left through it is tagged with that name. Filter your feedback
-                by place, and print table tents for each code.
+              <p className="max-w-[46ch] text-lg font-medium leading-relaxed">
+                A Spot is a place or occasion you want to track. Give it a name
+                and Pulse creates a link and QR code that tag every note with
+                that name.
+              </p>
+              <p className="mt-4 max-w-[46ch] text-lg font-medium leading-relaxed">
+                Make one for each branch or table, each venue at a festival, or
+                every event you cater. Filter by Spot to see what happened
+                where.
               </p>
             </div>
             <BranchesMock />
           </div>
         </section>
-
+        <section
+          id="features"
+          className="scroll-mt-4 border-b-2 border-foreground bg-secondary"
+        >
+          <div className="mx-auto max-w-7xl px-5 py-16">
+            <h2 className="mb-10 text-4xl font-extrabold tracking-tighter md:text-6xl">
+              From a note to a fix.
+            </h2>
+            <ul className="grid gap-x-16 gap-y-8 md:grid-cols-2">
+              {FEATURES.map(({ icon: Icon, title, body }) => (
+                <li
+                  key={title}
+                  className="flex gap-4 border-t-2 border-foreground pt-5"
+                >
+                  <Icon aria-hidden="true" className="mt-1 size-6 shrink-0" />
+                  <div>
+                    <h3 className="mb-1 text-2xl font-bold">{title}</h3>
+                    <p className="max-w-[52ch] font-medium text-muted-foreground">
+                      {body}
+                    </p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
         <section
           id="pricing"
           className="scroll-mt-4 border-b-2 border-foreground bg-secondary"
         >
-          <div className="mx-auto max-w-6xl px-4 py-20">
+          <div className="mx-auto max-w-7xl px-5 py-20">
             <h2 className="mb-4 text-4xl font-extrabold tracking-tight md:text-5xl">
               Pay per voice note
             </h2>
@@ -416,7 +437,7 @@ export default async function HomePage() {
                   out a price that fits. Still no subscription.
                 </p>
               </div>
-              <div className="flex shrink-0 flex-col gap-2 md:items-end">
+              <div className="flex min-w-0 flex-col gap-2 md:items-end">
                 <Button asChild variant="outline">
                   <a href="mailto:support@pulseapp.click?subject=Flexible%20pricing">
                     Talk to us
@@ -431,33 +452,28 @@ export default async function HomePage() {
         </section>
 
         <section className="border-b-2 border-foreground">
-          <div className="mx-auto max-w-3xl px-4 py-20">
+          <div className="mx-auto max-w-3xl px-5 py-20">
             <h2 className="mb-10 text-4xl font-extrabold tracking-tight md:text-5xl">
               Questions
             </h2>
-            <div className="divide-y-2 divide-foreground rounded-lg border-2 border-foreground bg-card">
+            <div className="divide-y-2 divide-foreground">
               {FAQS.map(({ q, a }) => (
-                <details key={q} className="group">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-4 p-5 font-display text-lg font-bold [&::-webkit-details-marker]:hidden">
-                    {q}
-                    <span
-                      aria-hidden="true"
-                      className="text-2xl leading-none transition-transform duration-200 group-open:rotate-45"
-                    >
-                      +
-                    </span>
-                  </summary>
-                  <p className="max-w-[65ch] px-5 pb-5 font-medium text-muted-foreground">
+                <div
+                  key={q}
+                  className="grid gap-2 py-6 md:grid-cols-[2fr_3fr] md:gap-10"
+                >
+                  <h3 className="text-xl font-bold">{q}</h3>
+                  <p className="max-w-[65ch] font-medium text-muted-foreground">
                     {a}
                   </p>
-                </details>
+                </div>
               ))}
             </div>
           </div>
         </section>
 
         <section className="bg-foreground text-background">
-          <div className="mx-auto max-w-6xl px-4 py-20 text-center">
+          <div className="mx-auto max-w-7xl px-5 py-20 text-center">
             <h2 className="mx-auto mb-6 max-w-[18ch] text-4xl font-extrabold tracking-tight md:text-6xl">
               Your customers are already talking. Start listening.
             </h2>
@@ -465,7 +481,7 @@ export default async function HomePage() {
               asChild
               size="lg"
               variant="accent"
-              className="border-background"
+              className="h-auto max-w-full whitespace-normal border-background py-3"
             >
               <Link href={cta.href}>{cta.label}</Link>
             </Button>
@@ -474,7 +490,7 @@ export default async function HomePage() {
       </main>
 
       <footer className="border-t-2 border-foreground">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm font-semibold">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm font-semibold">
           <span className="flex items-center gap-2">
             <PulseLogo className="size-5" />© 2026 Pulse
           </span>

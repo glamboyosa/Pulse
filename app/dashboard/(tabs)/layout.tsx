@@ -22,14 +22,14 @@ export default async function DashboardLayout({
   const stats = await getFeedbackStats(user.id)
 
   return (
-    <div className="min-h-screen bg-secondary">
+    <div className="min-h-screen bg-background">
       <DashboardHeader user={user} />
-      <main id="main" className="mx-auto max-w-6xl px-4 py-8">
+      <main id="main" className="mx-auto max-w-7xl px-4 py-8">
         <div className="mb-6">
           <p className="text-sm font-bold uppercase tracking-wider text-muted-foreground">
             Welcome back
           </p>
-          <h1 className="text-4xl font-extrabold tracking-tight md:text-5xl">
+          <h1 className="text-4xl font-extrabold tracking-tighter md:text-6xl">
             {user.businessName ?? user.name}
           </h1>
         </div>

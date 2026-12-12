@@ -237,14 +237,11 @@ export default async function PartnersPage() {
               How it works
             </h2>
             <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step, i) => (
+              {STEPS.map((step) => (
                 <li
                   key={step.title}
-                  className="rounded-lg border-2 border-foreground bg-card p-6 shadow-brutal"
+                  className="border-t-2 border-foreground pt-5"
                 >
-                  <span className="mb-4 flex size-12 items-center justify-center rounded-md border-2 border-foreground bg-accent font-display text-2xl font-extrabold">
-                    {i + 1}
-                  </span>
                   <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
                   <p className="font-medium text-muted-foreground">
                     {step.body}
@@ -262,11 +259,11 @@ export default async function PartnersPage() {
                 Your first 15 minutes
               </h2>
               <ol className="space-y-3">
-                {QUICKSTART.map((step, i) => (
-                  <li key={step} className="flex gap-3 text-lg font-semibold">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-md border-2 border-foreground font-display font-extrabold">
-                      {i + 1}
-                    </span>
+                {QUICKSTART.map((step) => (
+                  <li
+                    key={step}
+                    className="border-l-4 border-accent pl-4 text-lg font-semibold"
+                  >
                     <span className="pt-0.5">{step}</span>
                   </li>
                 ))}

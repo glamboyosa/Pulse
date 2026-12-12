@@ -159,17 +159,49 @@ export function HeroMock() {
         {/* Re-keyed per example, so each one slides in. */}
         <div
           key={example.name}
-          className="rounded-lg border-2 border-foreground bg-card p-5 shadow-brutal-lg animate-in fade-in slide-in-from-right-3 duration-200 ease-out md:p-6"
+          className="rounded-2xl border-[3px] border-foreground bg-card p-5 shadow-brutal-lg motion-safe:animate-in fade-in slide-in-from-right-3 duration-200 ease-out md:p-7"
         >
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <div>
-              <p className="font-display text-xl font-bold">{example.name}</p>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <svg
+              viewBox="0 0 64 64"
+              aria-hidden="true"
+              className="size-12 shrink-0 -rotate-12 md:size-14"
+              stroke="currentColor"
+              strokeWidth="3"
+              strokeLinecap="round"
+            >
+              <circle
+                cx="32"
+                cy="32"
+                r="30"
+                fill={
+                  {
+                    negative: '#ffad87',
+                    neutral: '#c9bcff',
+                    positive: '#9ae5ba',
+                  }[example.sentiment]
+                }
+              />
+              <path d="M23 20v9 M41 20v9" strokeWidth="6" />
+              <path
+                fill="none"
+                d={
+                  {
+                    negative: 'M18 47 Q32 32 46 47',
+                    neutral: 'M22 44h20',
+                    positive: 'M17 38 Q32 58 47 38',
+                  }[example.sentiment]
+                }
+              />
+            </svg>
+            <div className="flex-1">
+              <p className="font-display text-2xl font-bold">{example.name}</p>
               <p className="text-sm font-semibold text-muted-foreground">
-                {example.spot} · 2 min ago · {example.length}
+                {example.spot} · {example.length}
               </p>
             </div>
             <span
-              className={`rounded-md border-2 border-foreground px-2 py-0.5 text-xs font-bold uppercase ${SENTIMENT_STYLE[example.sentiment].className}`}
+              className={`rounded-full border-2 border-foreground px-2 py-0.5 text-xs font-bold uppercase ${SENTIMENT_STYLE[example.sentiment].className}`}
             >
               {SENTIMENT_STYLE[example.sentiment].label}
             </span>
@@ -183,12 +215,10 @@ export function HeroMock() {
               playing={playing}
               motion={!reduced}
             >
-              {/* The demo has no sound, so it's left out for screen readers. */}
               <button
                 type="button"
                 onClick={play}
-                tabIndex={-1}
-                aria-hidden="true"
+                aria-label="Replay waveform animation"
                 className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-accent transition-transform duration-150 ease-out before:absolute before:-inset-1.5 active:scale-[0.96]"
               >
                 <svg
@@ -202,68 +232,30 @@ export function HeroMock() {
             </JellyWave>
           </div>
 
-          <p className="mb-3 font-display text-xl font-bold leading-snug md:text-2xl">
-            {example.summary}
-          </p>
-          <p className="mb-4 border-l-4 border-foreground pl-3 text-sm font-semibold text-muted-foreground">
-            <span className="font-bold text-foreground">
-              {isEnglish(example.language)
-                ? 'In their words:'
-                : `Translated from ${example.language}:`}
-            </span>{' '}
+          <blockquote className="min-h-[4.8em] lg:min-h-[3.6em] font-display text-[1.35rem] leading-[1.2] font-bold tracking-tight md:text-[1.7rem]">
             “{example.quote}”
+          </blockquote>
+          <p className="mt-2 text-sm font-semibold text-muted-foreground">
+            {isEnglish(example.language)
+              ? example.language
+              : 'Translated from ' + example.language}{' '}
+            · {example.themes.join(' · ')}
           </p>
-          <ul className="flex flex-wrap gap-2">
-            {example.themes.map((theme) => (
-              <li
-                key={theme}
-                className="rounded-md border-2 border-foreground px-2 py-0.5 text-xs font-bold uppercase"
-              >
-                {theme}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div
-          key={`${example.name}-note`}
-          className="relative -mt-3 mr-2 ml-auto w-64 rotate-[2deg] rounded-lg border-2 border-foreground bg-accent p-4 shadow-brutal animate-in fade-in zoom-in-95 duration-200 ease-out xl:-mr-6"
-        >
-          {example.sentiment === 'negative' ? (
-            <>
-              <p className="text-xs font-bold uppercase tracking-wider">
-                Email · just now
-              </p>
-              <p className="mt-1 font-display text-lg font-bold leading-tight">
-                Unhappy customer from {example.name}
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                Reply while they still remember the visit.
-              </p>
-            </>
-          ) : (
-            <>
-              <p className="text-xs font-bold uppercase tracking-wider">
-                Email · just now
-              </p>
-              <p className="mt-1 font-display text-lg font-bold leading-tight">
-                New feedback from {example.name}
-              </p>
-              <p className="mt-1 text-sm font-semibold">
-                It counts towards Monday’s digest too.
-              </p>
-            </>
-          )}
+          <div className="mt-6 -rotate-1 rounded-lg border-2 border-foreground bg-accent p-4">
+            <p className="font-mono text-xs font-bold tracking-wider uppercase">
+              Pulse summary
+              {example.sentiment === 'negative' && ' · Email alert'}
+            </p>
+            <p className="mt-2 min-h-[2.5em] font-display text-lg leading-tight font-bold">
+              {example.summary}
+            </p>
+          </div>
         </div>
       </div>
-
-      <p className="mt-8 mb-3 text-sm font-bold">
-        Hear another customer <span aria-hidden="true">→</span>
-      </p>
       <div
         role="tablist"
         aria-label="Example customers"
-        className="flex flex-wrap gap-2"
+        className="mt-6 flex flex-wrap gap-2"
       >
         {EXAMPLES.map((item, i) => (
           <button
@@ -284,14 +276,14 @@ export function HeroMock() {
               if (event.key === 'Home') select(0)
               if (event.key === 'End') select(EXAMPLES.length - 1)
             }}
-            className={`relative min-h-11 cursor-pointer rounded-md before:absolute before:-inset-0.5 border-2 border-foreground px-3 py-1.5 text-sm font-bold md:min-h-9 transition-[transform,box-shadow] duration-150 ease-out ${
+            className={`relative min-h-11 cursor-pointer rounded-md before:absolute before:-inset-0.5 border-2 border-foreground px-3 py-1.5 text-sm font-bold md:min-h-10 transition-[transform,box-shadow] duration-150 ease-out ${
               i === active
                 ? 'bg-foreground text-background'
                 : 'bg-card shadow-brutal-sm hover:-translate-y-0.5 hover:shadow-brutal active:translate-x-[2px] active:translate-y-[2px] active:shadow-none hover:before:translate-y-0.5 active:before:-translate-x-[2px] active:before:-translate-y-[2px]'
             }`}
           >
             {item.name}
-            <span className="font-semibold opacity-70"> · {item.language}</span>
+            <span className="sr-only"> · {item.language}</span>
           </button>
         ))}
       </div>

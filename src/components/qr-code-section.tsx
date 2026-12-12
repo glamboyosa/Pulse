@@ -62,15 +62,12 @@ export function QRCodeSection({ uniqueCode }: QRCodeSectionProps) {
   }
 
   return (
-    <Card className="p-6 border-2 border-foreground shadow-brutal-lg bg-card">
-      <div className="flex items-center gap-3 mb-4">
+    <Card className="gap-4 p-4 border-2 border-foreground shadow-brutal-lg bg-card">
+      <div className="flex items-center gap-3">
         <QrCode className="w-6 h-6 text-primary" strokeWidth={2.5} />
         <h2 className="text-2xl font-extrabold tracking-tight">Your QR code</h2>
       </div>
-      <div
-        ref={qrCodeRef}
-        className="bg-background border-2 border-foreground p-4 mb-4 flex items-center justify-center"
-      >
+      <div ref={qrCodeRef} className="mx-auto w-full max-w-52 p-3">
         <QRCodeSVG
           value={feedbackUrl}
           size={200}

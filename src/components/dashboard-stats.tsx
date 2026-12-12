@@ -25,9 +25,9 @@ export function DashboardStats({
   partnerName,
 }: DashboardStatsProps) {
   const low = !partnerName && pulsesRemaining <= LOW_PULSES
-  const cell = 'flex flex-col gap-0.5 p-4 md:p-5'
+  const cell = 'flex flex-col gap-0.5 px-2 py-3 sm:p-4 md:p-5'
   const label =
-    'text-xs font-bold uppercase tracking-wider text-muted-foreground'
+    'text-xs font-bold uppercase tracking-wider text-muted-foreground max-sm:min-h-8'
   const value = 'font-display text-3xl font-extrabold tabular-nums md:text-4xl'
   const note = 'text-xs font-semibold text-muted-foreground md:text-sm'
 
