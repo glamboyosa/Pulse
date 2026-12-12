@@ -86,11 +86,10 @@ export const useThemePlaylist = () => {
     media.load()
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
     const hadFocus = document.activeElement?.closest('[data-now-playing]')
+    // The active note loses its playback marker when the bar closes.
+    const trigger = current && hadFocus ? playButton(current.theme) : null
     update(null)
-    // The bar is going away; keep the keyboard where the owner was.
-    if (current && hadFocus) {
-      requestAnimationFrame(() => playButton(current.theme)?.focus())
-    }
+    if (trigger) requestAnimationFrame(() => trigger.focus())
   }
 
   const playTrack = async (state: Playing, index: number) => {
@@ -243,7 +242,10 @@ export const useThemePlaylist = () => {
       else element().pause()
     },
     skip,
-    stop,
+    stop: () => {
+      setSkipped(0)
+      stop()
+    },
   }
 }
 
@@ -280,7 +282,7 @@ export const NowPlaying = ({
         // after pressing "Play all" near the top of a long list.
         <div
           data-now-playing
-          className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 flex items-center gap-3 rounded-md border-2 border-foreground bg-secondary p-3 shadow-brutal-sm"
+          className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-10 mt-4 flex items-center gap-3 rounded-md border-2 border-foreground bg-secondary p-3 shadow-brutal-sm"
         >
           <div className="min-w-0 flex-1 text-sm">
             <p>
@@ -344,7 +346,9 @@ export const NowPlaying = ({
         </div>
       ) : (
         skippedNote && (
-          <p className="text-sm font-bold text-destructive">{skippedNote}</p>
+          <p className="sticky bottom-3 z-10 mt-4 rounded-md border-2 border-foreground bg-card p-3 text-sm font-bold text-destructive shadow-brutal-sm">
+            {skippedNote}
+          </p>
         )
       )}
     </>
