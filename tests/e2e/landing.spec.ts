@@ -70,3 +70,14 @@ test('the example voice note plays itself, unless the visitor asks for less moti
     await context.close()
   }
 })
+
+test('FAQ answers open and close from the keyboard', async ({ page }) => {
+  await page.goto('/')
+  const question = page.getByText('What is a pulse?', { exact: true })
+  const answer = page.getByText(/^One piece of feedback:/)
+  await expect(answer).toBeHidden()
+  await question.press('Enter')
+  await expect(answer).toBeVisible()
+  await question.press('Space')
+  await expect(answer).toBeHidden()
+})

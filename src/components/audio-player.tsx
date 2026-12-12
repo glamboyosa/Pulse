@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AlertCircle, Pause, Play } from 'lucide-react'
 
-import { JellyWave, useWaveMotion } from '@/components/jelly-wave'
+import { JellyWave, usePrefersReducedMotion } from '@/components/jelly-wave'
 import { Tooltip } from '@/components/ui/tooltip'
 
 interface AudioPlayerProps {
   feedbackId: string
+  duration?: number | null
   audioKey?: string | null
   initialAudioUrl?: string | null
 }
@@ -23,7 +24,12 @@ const requestAudioUrl = async (feedbackId: string): Promise<string> => {
   throw new Error('No audio URL in response')
 }
 
-const BARS = 28
+const clock = (time: number) => {
+  const seconds = Math.floor(time)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
+const BARS = 42
 
 /**
  * Bar heights for a recording's waveform. We don't have the real one, so the
@@ -41,6 +47,7 @@ const waveFor = (id: string) => {
 
 export function AudioPlayer({
   feedbackId,
+  duration,
   audioKey,
   initialAudioUrl,
 }: AudioPlayerProps) {
@@ -58,19 +65,18 @@ export function AudioPlayer({
   const hasAutoRetriedRef = useRef(false)
   const requestIdRef = useRef(0)
   const [playing, setPlaying] = useState(false)
-  const [seeks, setSeeks] = useState(0)
-  const [motion, setMotion] = useWaveMotion()
-  const [wave] = useState(() => waveFor(feedbackId))
-  const getProgress = () => {
-    const audio = audioRef.current
-    // Recordings from MediaRecorder can report an unknown length until played through.
-    return audio && Number.isFinite(audio.duration) && audio.duration > 0
-      ? audio.currentTime / audio.duration
-      : 0
-  }
+  const [elapsed, setElapsed] = useState(0)
+  const [length, setLength] = useState(duration ?? 0)
+  const motion = !usePrefersReducedMotion()
+  const wave = useMemo(() => waveFor(feedbackId), [feedbackId])
+  const getProgress = () =>
+    length > 0 ? (audioRef.current?.currentTime ?? 0) / length : 0
 
   if (prevSourceKey !== sourceKey) {
     setPrevSourceKey(sourceKey)
+    setPlaying(false)
+    setElapsed(0)
+    setLength(duration ?? 0)
     setError(null)
     setReloadVersion(0)
     setAudioUrl(initialAudioUrl || null)
@@ -202,13 +208,32 @@ export function AudioPlayer({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <JellyWave
             heights={wave}
             getProgress={getProgress}
             playing={playing}
             motion={motion}
-            progressVersion={seeks}
+            progressVersion={elapsed}
+            seekControl={
+              <input
+                type="range"
+                aria-label="Seek recording"
+                aria-valuetext={`${clock(elapsed)} of ${clock(length)}`}
+                className="absolute inset-x-0 z-10 h-11 w-full cursor-pointer opacity-0"
+                min={0}
+                max={length}
+                step={0.1}
+                disabled={!length}
+                value={elapsed}
+                onChange={(event) => {
+                  const audio = audioRef.current
+                  if (!audio) return
+                  audio.currentTime = event.currentTarget.valueAsNumber
+                  setElapsed(audio.currentTime)
+                }}
+              />
+            }
           >
             <Tooltip content={playing ? 'Pause' : 'Play'}>
               <button
@@ -224,17 +249,17 @@ export function AudioPlayer({
                 aria-label={
                   playing ? 'Pause the recording' : 'Play the recording'
                 }
-                className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-accent transition-transform duration-150 ease-out before:absolute before:-inset-1.5 active:scale-[0.96]"
+                className="relative flex size-11 shadow-[2px_2px_0_currentColor] shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-foreground bg-accent text-black transition-transform duration-150 ease-out active:scale-[0.96]"
               >
                 {playing ? (
                   <Pause
-                    className="size-3.5"
+                    className="size-5"
                     fill="currentColor"
                     aria-hidden="true"
                   />
                 ) : (
                   <Play
-                    className="ml-0.5 size-3.5"
+                    className="ml-0.5 size-5"
                     fill="currentColor"
                     aria-hidden="true"
                   />
@@ -243,29 +268,30 @@ export function AudioPlayer({
             </Tooltip>
           </JellyWave>
         </div>
-        <Tooltip content="Animate the waveform">
-          <button
-            type="button"
-            aria-pressed={motion}
-            onClick={() => setMotion(!motion)}
-            className={`min-h-11 shrink-0 cursor-pointer rounded-md border-2 border-foreground px-2.5 text-xs font-bold uppercase md:min-h-9 ${motion ? 'bg-foreground text-background' : 'bg-card'}`}
-          >
-            Wobble
-          </button>
-        </Tooltip>
+        <span className="font-mono text-sm font-bold tabular-nums">
+          {clock(elapsed || length)}
+        </span>
       </div>
       <audio
         ref={audioRef}
         src={audioUrl}
-        controls
-        aria-label="Recording"
-        className="w-full"
+        preload="metadata"
+        onDurationChange={({ currentTarget }) => {
+          if (Number.isFinite(currentTarget.duration))
+            setLength(currentTarget.duration)
+        }}
+        onTimeUpdate={({ currentTarget }) =>
+          setElapsed(currentTarget.currentTime)
+        }
         onError={handleAudioError}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
-        onSeeked={() => setSeeks((count) => count + 1)}
-        onEmptied={() => setSeeks((count) => count + 1)}
+        onSeeked={({ currentTarget }) => setElapsed(currentTarget.currentTime)}
+        onEmptied={() => {
+          setPlaying(false)
+          setElapsed(0)
+        }}
       >
         Your browser does not support the audio element.
       </audio>

@@ -12,6 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 
+import { Questions } from '@/components/landing/guide-page'
 import { getCurrentUser } from './actions/auth'
 import {
   appUrl,
@@ -456,19 +457,7 @@ export default async function HomePage() {
             <h2 className="mb-10 text-4xl font-extrabold tracking-tight md:text-5xl">
               Questions
             </h2>
-            <div className="divide-y-2 divide-foreground">
-              {FAQS.map(({ q, a }) => (
-                <div
-                  key={q}
-                  className="grid gap-2 py-6 md:grid-cols-[2fr_3fr] md:gap-10"
-                >
-                  <h3 className="text-xl font-bold">{q}</h3>
-                  <p className="max-w-[65ch] font-medium text-muted-foreground">
-                    {a}
-                  </p>
-                </div>
-              ))}
-            </div>
+            <Questions faqs={FAQS} />
           </div>
         </section>
 

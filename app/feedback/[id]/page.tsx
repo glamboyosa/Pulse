@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { after } from 'next/server'
 
 import { getCurrentUser } from '../../actions/auth'
@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/card'
 import { AudioPlayer } from '@/components/audio-player'
 import { FeedbackTranscript } from '@/components/feedback-transcript'
 import { db } from '@/db/index'
-import { feedback } from '@/db/schema'
+import { feedback, spots } from '@/db/schema'
 import { retryAnalysis } from '@/server/feedback-submission'
 import { ReplyBox } from '@/components/reply-box'
 import { SENTIMENT_STYLE, isSentiment } from '@/lib/sentiment'
@@ -26,17 +26,16 @@ interface FeedbackPageProps {
 const formatDate = (date: Date) =>
   new Intl.DateTimeFormat('en-US', {
     year: 'numeric',
-    month: 'long',
+    month: 'short',
     day: 'numeric',
-    hour: '2-digit',
+    hour: 'numeric',
     minute: '2-digit',
   }).format(date)
 
-const formatDuration = (seconds: number | null) => {
-  if (!seconds) return '0:00'
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
-  return `${mins}:${String(secs).padStart(2, '0')}`
+const moods = {
+  positive: { color: 'bg-[#acf0bc]', mouth: 'M15 27 Q24 39 33 27' },
+  neutral: { color: 'bg-accent', mouth: 'M16 30 H32' },
+  negative: { color: 'bg-[#ffac83]', mouth: 'M15 33 Q24 22 33 33' },
 }
 
 export default async function FeedbackPage({ params }: FeedbackPageProps) {
@@ -52,23 +51,23 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
   }
 
   const feedbackRecord = await db
-    .select()
+    .select({ note: feedback, spot: spots.name })
     .from(feedback)
-    .where(eq(feedback.id, feedbackId))
+    .leftJoin(
+      spots,
+      and(eq(feedback.spotId, spots.id), eq(spots.userId, user.id)),
+    )
+    .where(and(eq(feedback.id, feedbackId), eq(feedback.userId, user.id)))
     .limit(1)
 
   if (feedbackRecord.length === 0) {
     notFound()
   }
 
-  const feedbackData = feedbackRecord[0]
-
-  if (feedbackData.userId !== user.id) {
-    notFound()
-  }
-
+  const { note: feedbackData, spot } = feedbackRecord[0]
   const transcript = feedbackData.transcript
   const sentiment = feedbackData.sentiment
+  const mood = isSentiment(sentiment) ? moods[sentiment] : null
   const customerName = feedbackData.customerName
 
   // retryAnalysis decides whether this recording gets another try.
@@ -90,54 +89,74 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
           <Link href="/dashboard">← Back to Dashboard</Link>
         </Button>
 
-        <Card className="p-8 border-2 border-foreground shadow-brutal-lg bg-card">
-          <div className="flex items-start justify-between mb-6">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <h1 className="text-3xl font-black">
-                  {customerName || 'Anonymous'}
-                </h1>
-                {isSentiment(sentiment) && (
-                  <span
-                    className={`rounded-md border-2 border-foreground px-2 py-0.5 text-sm font-bold uppercase ${SENTIMENT_STYLE[sentiment].className}`}
-                  >
-                    {SENTIMENT_STYLE[sentiment].label}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-4 text-sm font-semibold text-muted-foreground">
-                <span>{formatDate(feedbackData.createdAt)}</span>
-                <span>•</span>
-                <span>
-                  {feedbackData.source === 'text'
-                    ? 'Typed'
-                    : formatDuration(feedbackData.duration)}
+        <Card className="gap-5 border-2 border-foreground p-5 shadow-[5px_5px_0_var(--ink)] [overflow-wrap:anywhere] sm:gap-6 sm:p-9">
+          <header>
+            <div className="flex flex-wrap items-center gap-3">
+              {mood && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 48 48"
+                  className={`size-11 shrink-0 -rotate-12 rounded-full border-2 border-foreground sm:size-14 text-black ${mood.color}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeLinecap="round"
+                >
+                  <path d="M17 14 V20 M31 14 V20" strokeWidth="4" />
+                  <path d={mood.mouth} strokeWidth="2.5" />
+                </svg>
+              )}
+              <h1
+                dir="auto"
+                className="min-w-20 flex-1 text-2xl font-black tracking-tight sm:text-3xl"
+              >
+                {customerName || 'Anonymous'}
+              </h1>
+              {mood && isSentiment(sentiment) && (
+                <span
+                  className={`rounded-full border-2 border-foreground px-2.5 py-1 font-mono text-xs font-bold uppercase tracking-wide text-black ${mood.color}`}
+                >
+                  {SENTIMENT_STYLE[sentiment].label}
                 </span>
-              </div>
+              )}
             </div>
-          </div>
-
-          <div className="space-y-6">
-            {feedbackData.audioKey && (
-              <AudioPlayer
-                feedbackId={feedbackId}
-                audioKey={feedbackData.audioKey}
-                initialAudioUrl={feedbackData.audioUrl}
-              />
-            )}
-
-            {feedbackData.summary && (
-              <p dir="auto" className="text-2xl font-black leading-snug">
-                {feedbackData.summary}
-              </p>
-            )}
-
+            <p className="mt-3 text-sm font-semibold text-muted-foreground text-balance">
+              {[
+                spot,
+                feedbackData.language,
+                feedbackData.source === 'text' && 'Typed',
+                feedbackData.source === 'voice' &&
+                  !feedbackData.audioKey &&
+                  feedbackData.duration &&
+                  `${feedbackData.duration} sec`,
+                formatDate(feedbackData.createdAt),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </header>
+          {feedbackData.summary && (
+            <p
+              dir="auto"
+              className="text-2xl font-black leading-[1.15] tracking-tight text-balance sm:text-[2rem]"
+            >
+              {feedbackData.summary}
+            </p>
+          )}
+          {feedbackData.audioKey && (
+            <AudioPlayer
+              feedbackId={feedbackId}
+              audioKey={feedbackData.audioKey}
+              initialAudioUrl={feedbackData.audioUrl}
+              duration={feedbackData.duration}
+            />
+          )}
+          <div className="space-y-5">
             <LikesDislikes
               likes={feedbackData.likes}
               dislikes={feedbackData.dislikes}
               feedbackId={feedbackData.id}
               addWhenEmpty={feedbackData.status === 'ready'}
-              className="text-lg"
+              className="text-sm sm:text-base"
             />
 
             {feedbackData.channel === 'widget' && (
@@ -145,7 +164,7 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
             )}
 
             {feedbackData.translation && (
-              <div className="bg-accent border-2 border-foreground p-6">
+              <div className="rounded-lg bg-secondary p-4">
                 <h2 className="text-xl font-black mb-4">
                   In {SUMMARY_LANGUAGES[feedbackData.translationLanguage].name}
                 </h2>
@@ -189,19 +208,18 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
                 {feedbackData.themes.map((theme) => (
                   <li
                     key={theme}
-                    className="border-2 border-foreground px-3 py-1 text-sm font-bold uppercase"
+                    className="rounded-full border border-foreground bg-secondary px-3 py-1 text-sm font-semibold"
                   >
                     {theme}
                   </li>
                 ))}
               </ul>
             )}
-
-            <div className="border-t-2 border-foreground pt-6">
-              <DeleteFeedbackButton feedbackId={feedbackId} />
-            </div>
           </div>
         </Card>
+        <div className="mt-7">
+          <DeleteFeedbackButton feedbackId={feedbackId} />
+        </div>
       </div>
     </main>
   )
