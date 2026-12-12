@@ -3,9 +3,8 @@ import { eq, sql } from 'drizzle-orm'
 import { db } from '@/db/index'
 import { partners, users } from '@/db/schema'
 import { env } from '@/env'
-import { sendPartnerLowPulseEmail } from '@/lib/email/partner-low-pulse'
 import { feedbackForEvent } from '@/server/partners'
-import { emit } from '@/server/webhooks'
+import { emit, enqueueEvent } from '@/server/webhooks'
 
 /** Tells the partner, if one owns the account, that a note is new or changed. */
 export const emitFeedbackEvent = async (
@@ -22,33 +21,38 @@ export const emitFeedbackEvent = async (
   )
 }
 
-/**
- * A pulse came from the partner's pool: at its low mark, and when it runs out,
- * email the partner's contact and send pulses.low.
- */
-export const notifyPartnerBalance = async (
+export const queuePartnerBalance = async (
+  tx: Pick<typeof db, 'select' | 'insert'>,
   partnerId: string,
   remaining: number,
 ) => {
-  const partner = (
-    await db.select().from(partners).where(eq(partners.id, partnerId))
-  ).at(0)
-  if (!partner) return
-  if (remaining !== partner.lowBalanceAt && remaining !== 0) return
+  const [partner] = await tx
+    .select()
+    .from(partners)
+    .where(eq(partners.id, partnerId))
+  if (!partner || (remaining !== partner.lowBalanceAt && remaining !== 0))
+    return
   const topUpUrl = `${env.SERVER_URL || 'https://www.pulseapp.click'}/partner#buy`
-  await sendPartnerLowPulseEmail({
-    to: partner.contactEmail,
-    partnerName: partner.name,
-    pulsesRemaining: remaining,
-    topUpUrl,
-  }).catch((error) =>
-    console.error('[partners] low balance email failed', { error }),
+  const deliveries = await enqueueEvent(
+    partnerId,
+    'pulses.low',
+    {
+      pulses_remaining: remaining,
+      low_balance_at: partner.lowBalanceAt,
+      top_up_url: topUpUrl,
+    },
+    {},
+    tx,
   )
-  await emit(partnerId, 'pulses.low', {
-    pulses_remaining: remaining,
-    low_balance_at: partner.lowBalanceAt,
-    top_up_url: topUpUrl,
-  })
+  return {
+    deliveries,
+    email: {
+      to: partner.contactEmail,
+      partnerName: partner.name,
+      pulsesRemaining: remaining,
+      topUpUrl,
+    },
+  }
 }
 
 /**

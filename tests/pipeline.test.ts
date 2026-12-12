@@ -24,9 +24,22 @@ vi.mock('@/lib/email/feedback-received', () => ({
   feedbackEmailParams: () => ({}),
   sendFeedbackReceivedEmail: () => delay(40),
 }))
-vi.mock('@/server/partner-events', () => ({
-  emitFeedbackEvent: async (_: string, id: string) => {
-    events.set(id, performance.now())
+vi.mock('@/server/partners', () => ({
+  feedbackForEvent: async (id: string) => ({
+    partnerId: 'test',
+    feedback: { id },
+  }),
+}))
+vi.mock('@/server/webhooks', () => ({
+  enqueueEvent: async (
+    _partner: string,
+    _type: string,
+    _data: unknown,
+    { feedbackId }: { feedbackId: string },
+  ) => [feedbackId],
+  deliverDue: async ({ ids }: { ids?: string[] }) => {
+    if (!ids) return
+    events.set(ids[0], performance.now())
     await delay(30)
   },
 }))
@@ -47,7 +60,7 @@ it.runIf(process.env.PULSE_BENCH === '1')(
       })
       const accepted = performance.now() - start
       if (!('business' in result)) throw new Error('Unexpected replay')
-      await processFeedback(result.feedbackId, result.business, {
+      await processFeedback(result.feedbackId, {
         audio: result.audio,
       })
       return {

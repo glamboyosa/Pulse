@@ -265,7 +265,9 @@ const app = new Elysia({ prefix: '/api' })
       const guarded = await guardSubmission(request, body)
       if (guarded instanceof Response) return guarded
 
+      const loudness = parseLoudness(body.loudness)
       const result = await submitFeedback({
+        loudness,
         submissionId: body.submissionId,
         widget: guarded.widget,
         test: guarded.test,
@@ -278,10 +280,9 @@ const app = new Elysia({ prefix: '/api' })
       })
       if (!('business' in result))
         return { success: true, feedbackId: result.feedbackId }
-      const { feedbackId, business, audio } = result
-      const loudness = parseLoudness(body.loudness)
+      const { feedbackId, audio } = result
       after(() =>
-        processFeedback(feedbackId, business, {
+        processFeedback(feedbackId, {
           audio: { ...audio, loudness },
         }),
       )
@@ -303,7 +304,7 @@ const app = new Elysia({ prefix: '/api' })
       const guarded = await guardSubmission(request, body)
       if (guarded instanceof Response) return guarded
 
-      const { feedbackId, business } = await submitTypedFeedback({
+      const { feedbackId } = await submitTypedFeedback({
         widget: guarded.widget,
         test: guarded.test,
         code: body.code,
@@ -312,7 +313,7 @@ const app = new Elysia({ prefix: '/api' })
         spot: body.spot,
         contactEmail: contactEmailFrom(body.contactEmail),
       })
-      after(() => processFeedback(feedbackId, business, { typed: true }))
+      after(() => processFeedback(feedbackId, { typed: true }))
       return { success: true, feedbackId }
     },
     {

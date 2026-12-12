@@ -168,8 +168,11 @@ export const feedback = pgTable('feedback', {
   duration: integer('duration'), // Duration in seconds
   // 'processing' until transcription and analysis finish, then 'ready' or 'failed'
   status: text('status').default('ready').notNull(),
-  // Page-view retries are capped and can take over a run stuck in
-  // 'processing', e.g. one killed by a redeploy.
+  // A null deadline distinguishes silence from a provider outage.
+  recordingLevels: integer('recording_levels').array(),
+  balanceAfter: integer('balance_after'),
+  analysisRetryAt: timestamp('analysis_retry_at'),
+  creationPending: boolean('creation_pending').default(false).notNull(),
   analysisAttempts: integer('analysis_attempts').default(0).notNull(),
   analysisStartedAt: timestamp('analysis_started_at').defaultNow().notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
