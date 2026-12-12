@@ -1,5 +1,7 @@
 import Link from 'next/link'
 import {
+  MapPin,
+  UserPlus,
   BadgeCheck,
   Code2,
   Languages,
@@ -10,6 +12,8 @@ import {
 
 import { getCurrentUser } from '../actions/auth'
 import { pageMetadata } from '../layout'
+import { FeatureGrid, Steps } from '@/components/landing/feature-grid'
+import { CodeExample } from '@/components/landing/code-example'
 import { PulseLogo } from '@/components/pulse-logo'
 import { Button } from '@/components/ui/button'
 import { PARTNER_GMAIL, PARTNER_MAILTO } from '@/lib/partner-contact'
@@ -26,14 +30,17 @@ export const metadata = pageMetadata({
 
 const STEPS = [
   {
+    icon: UserPlus,
     title: 'Create an account per customer',
     body: 'One call with your own ID, a name and an email. Pulse sets up their dashboard and a feedback page in your theme.',
   },
   {
+    icon: MapPin,
     title: 'Sync their tables or rooms',
     body: 'Send each table, room, counter or stand with your ID for it. Each one gets its own feedback link for a QR code.',
   },
   {
+    icon: Webhook,
     title: 'Get every note back',
     body: 'Signed webhooks deliver each note with its transcript, translation, summary and sentiment, ready to show in your product.',
   },
@@ -193,12 +200,12 @@ export default async function PartnersPage() {
               </p>
             </div>
 
-            <div
-              role="img"
-              aria-label="A partner-themed feedback page for Table 6 with the partner's name next to Pulse, and the webhook the partner receives for the note"
-              className="pointer-events-none min-w-0 select-none space-y-5"
-            >
-              <div className="rounded-lg border-2 border-foreground bg-card p-5 shadow-brutal">
+            <div className="min-w-0 space-y-5">
+              <div
+                role="img"
+                aria-label="A partner-themed feedback page for Table 6 with the partner’s name next to Pulse"
+                className="rounded-lg border-2 border-foreground bg-card p-5 shadow-brutal"
+              >
                 <span className="mb-4 inline-block rounded-md border-2 border-foreground px-2 py-0.5 text-xs font-bold uppercase">
                   Table 6
                 </span>
@@ -215,8 +222,10 @@ export default async function PartnersPage() {
                   Your app · Powered by Pulse
                 </p>
               </div>
-              <pre className="overflow-hidden rounded-lg border-2 border-foreground bg-card p-5 text-xs leading-relaxed shadow-brutal-lg">
-                <code>{`{
+              <CodeExample
+                language="JSON"
+                label="Feedback webhook example"
+                code={`{
   "type": "feedback.created",
   "data": { "feedback": {
     "account": { "external_id": "store-1042" },
@@ -225,8 +234,8 @@ export default async function PartnersPage() {
     "language": "Turkish",
     "summary": "Waited 40 minutes for mains."
   } }
-}`}</code>
-              </pre>
+}`}
+              />
             </div>
           </div>
         </section>
@@ -236,19 +245,7 @@ export default async function PartnersPage() {
             <h2 className="mb-12 text-4xl font-extrabold tracking-tight md:text-5xl">
               How it works
             </h2>
-            <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step) => (
-                <li
-                  key={step.title}
-                  className="border-t-2 border-foreground pt-5"
-                >
-                  <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
-                  <p className="font-medium text-muted-foreground">
-                    {step.body}
-                  </p>
-                </li>
-              ))}
-            </ol>
+            <Steps steps={STEPS} />
           </div>
         </section>
 
@@ -270,13 +267,11 @@ export default async function PartnersPage() {
               </ol>
             </div>
             <div className="min-w-0">
-              <pre
-                tabIndex={0}
-                aria-label="Creating an account and a table with curl"
-                className="overflow-x-auto rounded-lg border-2 border-foreground bg-card p-5 text-sm shadow-brutal"
-              >
-                <code>{SNIPPET}</code>
-              </pre>
+              <CodeExample
+                language="cURL"
+                label="Creating an account and a table with curl"
+                code={SNIPPET}
+              />
               <p className="mt-4 font-semibold">
                 <Link
                   href="/docs/partners#first-15-minutes"
@@ -296,21 +291,7 @@ export default async function PartnersPage() {
             <h2 className="mb-12 max-w-[20ch] text-4xl font-extrabold tracking-tight md:text-5xl">
               Built in, not bolted on
             </h2>
-            <ul className="grid gap-px overflow-hidden rounded-lg border-2 border-foreground bg-foreground sm:grid-cols-2 lg:grid-cols-3">
-              {FEATURES.map(({ icon: Icon, title: name, body }) => (
-                <li key={name} className="bg-card p-6">
-                  <Icon
-                    className="mb-4 size-7"
-                    strokeWidth={2.25}
-                    aria-hidden="true"
-                  />
-                  <h3 className="mb-2 text-xl font-bold leading-tight">
-                    {name}
-                  </h3>
-                  <p className="font-medium text-muted-foreground">{body}</p>
-                </li>
-              ))}
-            </ul>
+            <FeatureGrid features={FEATURES} />
           </div>
         </section>
 
