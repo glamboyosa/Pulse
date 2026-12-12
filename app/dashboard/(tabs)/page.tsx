@@ -88,16 +88,37 @@ export default async function FeedbackTab({
           testNotesLeft={testNotes}
         />
       )}
-      <div className="lg:col-span-2">
+      <div className="min-w-0 lg:col-span-2">
+        <nav
+          aria-label="Share feedback links"
+          className="mb-6 flex gap-3 lg:hidden"
+        >
+          <a
+            href="#qr-code"
+            className="flex min-h-11 items-center rounded-lg border-2 border-foreground bg-accent px-4 font-bold shadow-brutal-sm"
+          >
+            Your QR code
+          </a>
+          <a
+            href="#spots"
+            className="flex min-h-11 items-center rounded-lg border-2 border-foreground bg-card px-4 font-bold shadow-brutal-sm"
+          >
+            Spots
+          </a>
+        </nav>
         <FeedbackList initialData={feedback} />
       </div>
-      <div className="space-y-8">
+      <div className="min-w-0 space-y-8">
+        <div id="qr-code" className="scroll-mt-4">
+          <QRCodeSection uniqueCode={user.uniqueCode || ''} />
+        </div>
+        <div id="spots" className="scroll-mt-4">
+          <SpotsSection code={user.uniqueCode || ''} initialSpots={spots} />
+        </div>
         {code && <ReplayWalkthrough {...progress} />}
         {(vouchersOn || voucherStats.issued > 0) && (
           <VouchersCard {...voucherStats} />
         )}
-        <QRCodeSection uniqueCode={user.uniqueCode || ''} />
-        <SpotsSection code={user.uniqueCode || ''} initialSpots={spots} />
       </div>
     </div>
   )

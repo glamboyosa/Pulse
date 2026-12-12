@@ -139,9 +139,7 @@ test('an owner can use the dashboard and buy page by keyboard alone', async ({
     const leftAt = page.getByLabel('Left at')
     await leftAt.press('Enter')
     // Opening moves focus to the chosen option; keys go there.
-    await expect(
-      page.getByRole('option', { name: 'All branches & tables' }),
-    ).toBeFocused()
+    await expect(page.getByRole('option', { name: 'All Spots' })).toBeFocused()
     await page.keyboard.type('Pat')
     await expect(page.getByRole('option', { name: 'Patio' })).toBeFocused()
     await page.keyboard.press('Enter')
@@ -153,11 +151,9 @@ test('an owner can use the dashboard and buy page by keyboard alone', async ({
     await leftAt.press('Enter')
     await expect(page.getByRole('option', { name: 'Patio' })).toBeFocused()
     await page.keyboard.press('ArrowUp')
-    await expect(
-      page.getByRole('option', { name: 'All branches & tables' }),
-    ).toBeFocused()
+    await expect(page.getByRole('option', { name: 'All Spots' })).toBeFocused()
     await page.keyboard.press('Enter')
-    await expect(leftAt).toHaveText('All branches & tables')
+    await expect(leftAt).toHaveText('All Spots')
     await expect(page.getByText('Test Customer 2')).toBeVisible()
 
     await page

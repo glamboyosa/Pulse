@@ -28,7 +28,7 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        'group relative flex h-10 w-fit max-w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-md border-2 border-foreground bg-card px-3 text-base font-bold whitespace-nowrap shadow-brutal-sm transition-[transform,box-shadow] duration-150 ease-out outline-none before:absolute before:-inset-0.5 hover:-translate-y-0.5 hover:shadow-brutal hover:before:translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate',
+        'group relative flex h-11 w-fit max-w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-foreground bg-card px-3 text-base font-bold whitespace-nowrap shadow-brutal-sm transition-[transform,box-shadow] duration-150 ease-out outline-none before:absolute before:-inset-0.5 hover:-translate-y-0.5 hover:shadow-brutal hover:before:translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50 *:data-[slot=select-value]:min-w-0 *:data-[slot=select-value]:truncate',
         className,
       )}
       {...props}
@@ -37,7 +37,7 @@ function SelectTrigger({
       <SelectPrimitive.Icon asChild>
         <ChevronDownIcon
           aria-hidden="true"
-          className="size-4 shrink-0 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180"
+          className="size-6 shrink-0 rounded-full bg-accent p-1 transition-transform duration-150 ease-out group-data-[state=open]:rotate-180"
         />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
@@ -58,7 +58,7 @@ function SelectContent({
         position={position}
         sideOffset={sideOffset}
         className={cn(
-          'relative z-50 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-2rem)] min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border-2 border-foreground bg-card text-foreground shadow-brutal data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+          'relative z-50 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-2rem)] min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border-2 border-foreground bg-card text-foreground shadow-brutal data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
           className,
         )}
         {...props}
@@ -67,7 +67,7 @@ function SelectContent({
         <SelectPrimitive.ScrollUpButton className="flex cursor-default items-center justify-center py-1">
           <ChevronUpIcon aria-hidden="true" className="size-4" />
         </SelectPrimitive.ScrollUpButton>
-        <SelectPrimitive.Viewport className="scroll-my-1 p-1">
+        <SelectPrimitive.Viewport className="scroll-my-1 p-1.5">
           {children}
         </SelectPrimitive.Viewport>
         <SelectPrimitive.ScrollDownButton className="flex cursor-default items-center justify-center py-1">
@@ -87,7 +87,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex min-h-11 w-full cursor-pointer md:min-h-10 items-center rounded-sm py-2 pr-9 pl-3 text-base font-bold outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
+        'relative flex min-h-11 w-full cursor-pointer items-center rounded-lg py-2 pr-9 pl-3 text-base font-bold outline-none select-none data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[state=checked]:not-data-[highlighted]:bg-secondary data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground',
         className,
       )}
       {...props}

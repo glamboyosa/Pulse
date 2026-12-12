@@ -200,14 +200,11 @@ export default async function SoftwarePage() {
               How it works
             </h2>
             <ol className="grid gap-6 md:grid-cols-3">
-              {STEPS.map((step, i) => (
+              {STEPS.map((step) => (
                 <li
                   key={step.title}
-                  className="rounded-lg border-2 border-foreground bg-card p-6 shadow-brutal"
+                  className="border-t-2 border-foreground pt-5"
                 >
-                  <span className="mb-4 flex size-12 items-center justify-center rounded-md border-2 border-foreground bg-accent font-display text-2xl font-extrabold">
-                    {i + 1}
-                  </span>
                   <h3 className="mb-2 text-2xl font-bold">{step.title}</h3>
                   <p className="font-medium text-muted-foreground">
                     {step.body}

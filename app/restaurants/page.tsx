@@ -86,14 +86,8 @@ export default function RestaurantsPage() {
     >
       <GuideSection heading="How it works" tinted>
         <ol className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {STEPS.map((step, i) => (
-            <li
-              key={step}
-              className="rounded-lg border-2 border-foreground bg-card p-6 shadow-brutal"
-            >
-              <span className="mb-4 flex size-12 items-center justify-center rounded-md border-2 border-foreground bg-accent font-display text-2xl font-extrabold">
-                {i + 1}
-              </span>
+          {STEPS.map((step) => (
+            <li key={step} className="border-t-2 border-foreground pt-5">
               <p className="text-lg font-medium">{step}</p>
             </li>
           ))}

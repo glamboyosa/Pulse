@@ -60,17 +60,17 @@ const PLACES: Array<{ name: string; notes: [Note, Note] }> = [
     ],
   },
   {
-    name: 'Cape Town',
+    name: 'Festival',
     notes: [
       {
         name: 'Thabo',
         time: '9 min ago',
-        summary: 'The coffee was cold by the time it arrived.',
+        summary: 'The food stalls needed more signs near the gate.',
       },
       {
         name: 'Lerato',
         time: '5 hr ago',
-        summary: 'Great music, and the staff remembered my order.',
+        summary: 'Great sound even at the back of the crowd.',
       },
     ],
   },
@@ -89,7 +89,7 @@ export function BranchesMock() {
     <div>
       <ul
         aria-label="Show notes left at"
-        className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4"
+        className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4"
       >
         {PLACES.map((place, i) => (
           <li key={place.name}>
@@ -97,7 +97,7 @@ export function BranchesMock() {
               type="button"
               aria-pressed={i === picked}
               onClick={() => setPicked(i)}
-              className={`relative w-full cursor-pointer rounded-lg border-2 border-foreground p-2 transition-[transform,box-shadow] duration-150 ease-out before:absolute before:-inset-0.5 sm:p-3 ${
+              className={`relative w-full cursor-pointer rounded-lg border-2 border-foreground p-2 transition-[transform,box-shadow] duration-150 ease-out before:absolute before:-inset-0.5 sm:p-3 lg:p-2 xl:p-3 ${
                 i === picked
                   ? 'bg-accent shadow-brutal'
                   : 'bg-card shadow-brutal hover:-translate-y-0.5 hover:shadow-brutal-lg hover:before:translate-y-0.5 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none active:before:-translate-x-[2px] active:before:-translate-y-[2px]'
@@ -123,7 +123,7 @@ export function BranchesMock() {
       </ul>
 
       <div className="rounded-lg border-2 border-foreground bg-card p-4 shadow-brutal-lg sm:p-5">
-        <div className="mb-4 flex items-center gap-3">
+        <div className="mb-4 flex flex-wrap items-center gap-3">
           <label
             htmlFor="branches-filter"
             className="text-sm font-bold uppercase"
@@ -135,7 +135,10 @@ export function BranchesMock() {
             onValueChange={(value) => setPicked(Number(value))}
           >
             {/* As wide as "Manchester", so switching places doesn't move it. */}
-            <SelectTrigger id="branches-filter" className="min-w-40">
+            <SelectTrigger
+              id="branches-filter"
+              className="w-40 min-w-0 rounded-xl bg-background"
+            >
               {/* Given directly, so the server-rendered page shows it too. */}
               <SelectValue>{PLACES[picked].name}</SelectValue>
             </SelectTrigger>

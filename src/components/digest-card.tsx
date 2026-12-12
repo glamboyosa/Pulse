@@ -87,14 +87,13 @@ export function DigestCard({
       )}
 
       {digest && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {digest.content.fixes.map((fix, i) => (
+        <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))]">
+          {digest.content.fixes.map((fix) => (
             <div
               key={`${fix.title}-${fix.quote}`}
               dir="auto"
               className="bg-card border-2 border-foreground p-4"
             >
-              <p className="text-4xl font-black tabular-nums mb-2">{i + 1}</p>
               <p className="font-black text-lg leading-snug mb-1">
                 {fix.title}
               </p>
@@ -108,7 +107,7 @@ export function DigestCard({
             </div>
           ))}
           {digest.content.fixes.length === 0 && (
-            <p className="font-bold md:col-span-3">
+            <p className="font-bold">
               Nothing to fix this week. Customers had no complaints.
             </p>
           )}
