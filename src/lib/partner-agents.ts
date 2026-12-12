@@ -13,6 +13,8 @@ You are a coding agent. Your user builds software that serves restaurants, shops
 
 Pulse gives each business a feedback page. Guests open it from a QR code, record a voice note (or type), and the business reads it transcribed and translated. Through the partner API, the platform creates one Pulse account per business and one spot per table or room, and gets every note by webhook. The full reference is at ${appUrl}/docs/partners.md. Base URL: \`${appUrl}/api/partner/v1\`.
 
+Use ${appUrl}/partner-v1.json for the OpenAPI contract. Start with the local simulator at ${appUrl}/docs/partners#sandbox. Use only the sample key and synthetic data there. Switch to live provisioning only with the user’s approval.
+
 ## 1. Get the API key
 
 The user must do this. Partners don't sign up themselves:
@@ -20,7 +22,7 @@ The user must do this. Partners don't sign up themselves:
 1. They email support@pulseapp.click. Pulse approves the platform, sets up the partner account and sends an API key that starts with \`pk_live_\`. Pulse shows a key once, when it is issued.
 2. Their contact email then signs in at ${appUrl}/partner/login with a code sent by email. The dashboard shows the pulse pool, accounts and spots, recent feedback, webhook deliveries, and the API keys by their first characters and last use. It does not show a full key again. To roll a key, they email support@pulseapp.click.
 
-Ask the user for the key. Never make one up. The key is secret: keep it on the server, in an environment variable such as \`PULSE_PARTNER_KEY\`, and never in client code or the repository. Check it before you write code:
+Ask the user to set the key in their server environment. Never make one up. The key is secret: keep it on the server, in an environment variable such as \`PULSE_PARTNER_KEY\`, and never in client code or the repository. Check it before you write code:
 
 \`\`\`sh
 curl -s "${appUrl}/api/partner/v1/me" -H "Authorization: Bearer $PULSE_PARTNER_KEY"
@@ -167,7 +169,7 @@ Then, in the route:
 
 | Event | What to do |
 | --- | --- |
-| \`feedback.created\`, \`feedback.updated\` | Upsert the note on \`data.feedback.id\`. An \`updated\` can arrive without a \`created\`. |
+| \`feedback.created\`, \`feedback.updated\` | Upsert the note on \`data.feedback.id\`. Handle failed notes with null transcripts. Updates can arrive before creation. |
 | \`feedback.deleted\` | Delete your copy of \`data.feedback.id\`. |
 | \`account.deleted\` | Remove the link to \`data.account.external_id\`. |
 | \`pulses.low\` | Tell the platform's team: when the pool reaches 0, feedback pages stop taking notes. For a payment link anyone can use, call \`POST /balance/checkout\`; \`data.top_up_url\` opens the dashboard, which only the partner contact can sign in to. |
@@ -194,7 +196,7 @@ To catch up after downtime, or to backfill, page through \`GET /feedback?since=�
 2. \`POST /webhooks/{id}/ping\` returns a delivery with \`"status": "delivered"\`. If not, \`last_status_code\` and \`last_error\` say why.
 3. \`PUT\` a test account, such as \`{"name": "Test Café 130", "email": "<an address the user reads>"}\` with ID \`test-130\`, and a spot \`table-1\`. Repeat both calls and check they answer \`200\`.
 4. Ask the user to open the spot's \`feedback_url\` and leave a short note. It uses one pulse from their pool.
-5. Within a minute the route gets \`feedback.created\`, the signature check passes, and the delivery shows as delivered in the partner dashboard at ${appUrl}/partner.
+5. Confirm the route gets \`feedback.created\`, the signature check passes, and the delivery shows as delivered in the partner dashboard at ${appUrl}/partner.
 6. Ask the user before deleting the test account: deleting can't be undone.
 
 Run the project's own tests too, and add tests for the webhook route: a valid signature, a wrong one, an old timestamp and a repeated \`webhook-id\`.

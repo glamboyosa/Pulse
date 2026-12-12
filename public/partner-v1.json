@@ -1,0 +1,2276 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Pulse Partner API",
+    "version": "1.0.0",
+    "summary": "Partner API for provisioning accounts, syncing spots, reading feedback, and managing signed webhooks.",
+    "description": "Server-to-server API for hospitality, POS, and venue software partners integrating Pulse.\n\n## Authentication\nSend a partner API key in the `Authorization` header as `Bearer <api_key>` (keys are prefixed with `pk_live_`). Keep API keys on your server and never expose them in browser code.\n\n## Conventions\n- Request and response bodies are JSON with `snake_case` field names, except `PUT /accounts/{externalId}/logo` which accepts `multipart/form-data`.\n- Timestamps are ISO 8601 UTC strings.\n- Partner-supplied external IDs (`externalId` and `spotId`) must match `^[A-Za-z0-9._:-]{1,100}$`.\n\n## Rate Limits\n- 600 requests per minute per partner across all endpoints.\n- 60 requests per minute per partner on `GET /feedback`.\n- Exceeding a limit returns `429 Too Many Requests` with error code `rate_limited` and a `retry-after` header in seconds.\n\n## Idempotency and Retries\n- `PUT /accounts/{externalId}` and `PUT /accounts/{externalId}/spots/{spotId}` are idempotent upserts (`201` on creation, `200` on update) and are safe to retry with the same IDs after network errors.\n- Before retrying `POST /webhooks` after a timeout, call `GET /webhooks` to check whether the endpoint was already created.\n\n## Webhooks\nOutgoing webhook deliveries follow the Standard Webhooks specification with headers `webhook-id`, `webhook-timestamp`, and `webhook-signature` (`v1,<base64 HMAC-SHA256 of \"{id}.{timestamp}.{body}\">` keyed with the decoded base64 bytes after `whsec_`). Reject timestamps older than 5 minutes and deduplicate on `webhook-id`, which stays constant across retries.\n\nRespond with any `2xx` status within 10 seconds (redirects are not followed). Failed deliveries retry up to 8 total attempts over roughly 45 hours (minimum delays: 1m, 5m, 30m, 2h, 6h, 12h, 24h). Due retries are dispatched on subsequent partner API calls or new events and at least once daily. Returning `410 Gone` or failing continuously for 3 days disables the endpoint until re-enabled via `PATCH /webhooks/{id}` with `{\"enabled\": true}`.",
+    "contact": {
+      "name": "Pulse Support",
+      "email": "support@pulseapp.click",
+      "url": "https://www.pulseapp.click/docs/partners"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://www.pulseapp.click/api/partner/v1",
+      "description": "Production Partner API"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Partner",
+      "description": "Partner settings, default theme, shared pulse pool balance, checkout top-ups, and monthly usage."
+    },
+    {
+      "name": "Accounts",
+      "description": "Merchant and location accounts owned by the partner, including branding, widget origins, and logos."
+    },
+    {
+      "name": "Spots",
+      "description": "Named QR feedback spots (tables, counters, or branches) belonging to an account."
+    },
+    {
+      "name": "Feedback",
+      "description": "Customer voice and text feedback notes and signed audio download links."
+    },
+    {
+      "name": "Webhooks",
+      "description": "Signed webhook endpoint management, secret rotation, test pings, delivery logs, and manual retries."
+    }
+  ],
+  "paths": {
+    "/me": {
+      "get": {
+        "operationId": "getPartner",
+        "tags": ["Partner"],
+        "summary": "Get partner profile and defaults",
+        "description": "Returns the authenticated partner profile, shared pulse balance, default feedback page theme, and footer badge configuration.",
+        "responses": {
+          "200": {
+            "description": "Authenticated partner settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Partner"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "patch": {
+        "operationId": "updatePartner",
+        "tags": ["Partner"],
+        "summary": "Update partner settings and theme defaults",
+        "description": "Updates mutable partner settings, default branding for accounts without overrides, and badge links. Setting a nullable field to `null` clears it. The `badge.mode` value is controlled by Pulse and cannot be changed here; if `badge.mode` is `none`, `privacy_url` cannot be cleared.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated partner settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Partner"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/balance": {
+      "get": {
+        "operationId": "getBalance",
+        "tags": ["Partner"],
+        "summary": "Get shared pulse pool balance and credit ledger",
+        "description": "Returns remaining pulses in the shared partner pool, low-balance alert threshold, and credit ledger entries ordered oldest first.",
+        "responses": {
+          "200": {
+            "description": "Current pool balance and credit history.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerBalance"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/balance/checkout": {
+      "post": {
+        "operationId": "createBalanceCheckout",
+        "tags": ["Partner"],
+        "summary": "Create a top-up checkout link",
+        "description": "Creates a hosted payment checkout URL for topping up the partner's shared pulse pool. Pulses are credited to the pool once payment succeeds.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BalanceCheckoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Hosted checkout URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BalanceCheckoutResponse"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/usage": {
+      "get": {
+        "operationId": "getUsage",
+        "tags": ["Partner"],
+        "summary": "Get monthly pulse usage by account",
+        "description": "Returns pulses drawn from the partner's shared pool during a UTC calendar month, broken down by account. Deleting feedback notes or accounts never lowers recorded usage.",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "description": "UTC calendar month in YYYY-MM format. Defaults to the current UTC month.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "maxLength": 7
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Monthly pulse usage breakdown.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerUsage"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/accounts": {
+      "get": {
+        "operationId": "listAccounts",
+        "tags": ["Accounts"],
+        "summary": "List partner accounts",
+        "description": "Lists accounts owned by the partner, ordered oldest first. Follow `next_cursor` until it is `null`.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PageLimitQuery" },
+          { "$ref": "#/components/parameters/OpaqueCursorQuery" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountListResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/accounts/{externalId}": {
+      "parameters": [{ "$ref": "#/components/parameters/ExternalIdPath" }],
+      "put": {
+        "operationId": "upsertAccount",
+        "tags": ["Accounts"],
+        "summary": "Create or update an account",
+        "description": "Idempotently creates (`201`) or updates (`200`) a partner account keyed by `externalId`. Creating a new account requires `name` and `email`. The owner login `email` is immutable once created (`409 email_cannot_change`). An email already registered to another Pulse account returns `409 email_in_use`. Setting a `branding` field to `null` clears the override so the partner default applies. Setting non-empty `widget_sites` provisions the account's public `widget.key` once and retains it across subsequent updates; `null` or `[]` disables widget embedding on all origins.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing account updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New account created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "get": {
+        "operationId": "getAccount",
+        "tags": ["Accounts"],
+        "summary": "Get an account",
+        "description": "Returns one partner account by its `externalId`.",
+        "responses": {
+          "200": {
+            "description": "Account details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAccount",
+        "tags": ["Accounts"],
+        "summary": "Delete an account",
+        "description": "Permanently deletes the account along with its spots, feedback notes, recordings, logo, and related webhook delivery logs. Emits `account.deleted`. Cannot be undone and does not lower recorded monthly usage.",
+        "responses": {
+          "200": {
+            "description": "Account deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/accounts/{externalId}/logo": {
+      "parameters": [{ "$ref": "#/components/parameters/ExternalIdPath" }],
+      "put": {
+        "operationId": "uploadAccountLogo",
+        "tags": ["Accounts"],
+        "summary": "Upload or replace an account logo",
+        "description": "Uploads a PNG, JPEG, or WebP logo image up to 1 MB (validated by file signature bytes) and replaces any previous logo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": ["logo"],
+                "properties": {
+                  "logo": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "PNG, JPEG, or WebP image file up to 1 MB."
+                  }
+                }
+              },
+              "encoding": {
+                "logo": {
+                  "contentType": "image/png, image/jpeg, image/webp"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated account with the new logo URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "413": { "$ref": "#/components/responses/PayloadTooLarge" },
+          "415": { "$ref": "#/components/responses/UnsupportedMediaType" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteAccountLogo",
+        "tags": ["Accounts"],
+        "summary": "Remove an account logo",
+        "description": "Removes the account's uploaded logo and returns the updated account with `branding.logo_url` set to `null`.",
+        "responses": {
+          "200": {
+            "description": "Updated account without a logo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/accounts/{externalId}/spots": {
+      "parameters": [{ "$ref": "#/components/parameters/ExternalIdPath" }],
+      "get": {
+        "operationId": "listSpots",
+        "tags": ["Spots"],
+        "summary": "List active spots for an account",
+        "description": "Lists all active (non-archived) spots for the account, ordered oldest first.",
+        "responses": {
+          "200": {
+            "description": "Active spots for the account.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpotListResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/accounts/{externalId}/spots/{spotId}": {
+      "parameters": [
+        { "$ref": "#/components/parameters/ExternalIdPath" },
+        { "$ref": "#/components/parameters/SpotIdPath" }
+      ],
+      "put": {
+        "operationId": "upsertSpot",
+        "tags": ["Spots"],
+        "summary": "Create, rename, or restore a spot",
+        "description": "Idempotently creates (`201`), renames (`200`), or unarchives (`200`) a spot keyed by `spotId`. A spot's `slug` never changes on rename so printed QR codes continue to work. An account can have up to 500 active spots.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpotUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Existing spot updated or restored.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spot"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "New spot created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Spot"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSpot",
+        "tags": ["Spots"],
+        "summary": "Archive a spot",
+        "description": "Archives an active spot so historical feedback keeps its spot label. Archived spots can be restored later with `PUT /accounts/{externalId}/spots/{spotId}`.",
+        "responses": {
+          "200": {
+            "description": "Spot archived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/feedback": {
+      "get": {
+        "operationId": "listFeedback",
+        "tags": ["Feedback"],
+        "summary": "List feedback notes",
+        "description": "Lists feedback notes across the partner's accounts, ordered oldest first. Rate limited to 60 requests per minute per partner. Follow `next_cursor` until `null`, overlap `since` windows, upsert by `id`, recheck notes in `processing` status, and periodically reconcile older records for late updates.",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "query",
+            "required": false,
+            "description": "Filter by partner account `external_id`. Returns `404` if no matching partner account exists.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "description": "Inclusive ISO 8601 UTC timestamp lower bound on `created_at` (for example `2026-12-01T00:00:00Z`).",
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "maxLength": 40
+            }
+          },
+          { "$ref": "#/components/parameters/PageLimitQuery" },
+          { "$ref": "#/components/parameters/OpaqueCursorQuery" }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of feedback notes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackListResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/feedback/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "get": {
+        "operationId": "getFeedback",
+        "tags": ["Feedback"],
+        "summary": "Get a feedback note",
+        "description": "Returns a single feedback note owned by one of the partner's accounts. Guest reply email addresses are never included.",
+        "responses": {
+          "200": {
+            "description": "Feedback note details.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feedback"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/feedback/{id}/audio": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "get": {
+        "operationId": "getFeedbackAudio",
+        "tags": ["Feedback"],
+        "summary": "Get a signed audio URL",
+        "description": "Returns a short-lived signed URL (valid for 3600 seconds) for downloading the voice recording of a feedback note. Returns `404` if the note has no stored recording or the recording has expired past retention (365 days).",
+        "responses": {
+          "200": {
+            "description": "Signed audio URL and lifetime.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackAudioResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhooks": {
+      "get": {
+        "operationId": "listWebhooks",
+        "tags": ["Webhooks"],
+        "summary": "List webhook endpoints",
+        "description": "Lists all configured webhook endpoints for the partner, ordered oldest first. Signing secrets are not returned.",
+        "responses": {
+          "200": {
+            "description": "Partner webhook endpoints.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointListResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "post": {
+        "operationId": "createWebhook",
+        "tags": ["Webhooks"],
+        "summary": "Create a webhook endpoint",
+        "description": "Registers a public `https://` webhook endpoint (up to 10 endpoints per partner) and returns its Standard Webhooks signing `secret` once. Omitting `events` or passing `[]` subscribes to all event types. Check `GET /webhooks` before retrying after a timeout.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEndpointCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook endpoint created, including its one-time signing secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhooks/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "patch": {
+        "operationId": "updateWebhook",
+        "tags": ["Webhooks"],
+        "summary": "Update a webhook endpoint",
+        "description": "Updates a webhook endpoint's URL, subscribed events, description, or enabled state. Setting `enabled` to `true` re-enables a disabled endpoint and clears its failure streak.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WebhookEndpointUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated webhook endpoint.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpoint"
+                }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      },
+      "delete": {
+        "operationId": "deleteWebhook",
+        "tags": ["Webhooks"],
+        "summary": "Delete a webhook endpoint",
+        "description": "Deletes a webhook endpoint and its logged deliveries.",
+        "responses": {
+          "200": {
+            "description": "Webhook endpoint deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeletedResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhooks/{id}/rotate-secret": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "post": {
+        "operationId": "rotateWebhookSecret",
+        "tags": ["Webhooks"],
+        "summary": "Rotate webhook signing secret",
+        "description": "Generates a new `whsec_` signing secret for the endpoint and returns it once. The previous secret stops working immediately.",
+        "responses": {
+          "200": {
+            "description": "Webhook endpoint with its new one-time signing secret.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookEndpointWithSecret"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhooks/{id}/ping": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "post": {
+        "operationId": "pingWebhook",
+        "tags": ["Webhooks"],
+        "summary": "Send a test ping event",
+        "description": "Enqueues and immediately attempts a signed `ping` event delivery to the specified enabled endpoint and returns the delivery outcome. Returns `404` if the endpoint does not exist or is disabled.",
+        "responses": {
+          "200": {
+            "description": "Resulting delivery record for the ping event.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDelivery"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhook-deliveries": {
+      "get": {
+        "operationId": "listWebhookDeliveries",
+        "tags": ["Webhooks"],
+        "summary": "List webhook deliveries",
+        "description": "Lists webhook delivery logs for the partner, newest first. Delivery logs are retained for 30 days and removed when their associated feedback note or account is deleted.",
+        "parameters": [
+          { "$ref": "#/components/parameters/PageLimitQuery" },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Delivery UUID returned in `next_cursor` from the previous page.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "endpoint",
+            "in": "query",
+            "required": false,
+            "description": "Filter deliveries by webhook endpoint UUID.",
+            "schema": {
+              "$ref": "#/components/schemas/Uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "description": "Filter deliveries by status.",
+            "schema": {
+              "$ref": "#/components/schemas/WebhookDeliveryStatus"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Paginated list of webhook deliveries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDeliveryListResponse"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    },
+    "/webhook-deliveries/{id}/retry": {
+      "parameters": [{ "$ref": "#/components/parameters/UuidIdPath" }],
+      "post": {
+        "operationId": "retryWebhookDelivery",
+        "tags": ["Webhooks"],
+        "summary": "Retry a webhook delivery",
+        "description": "Resets the delivery attempt counter and immediately re-attempts sending the webhook with a fresh 8-attempt retry schedule. Returns `409 endpoint_disabled` if the endpoint is currently disabled.",
+        "responses": {
+          "200": {
+            "description": "Updated delivery record after the retry attempt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebhookDelivery"
+                }
+              }
+            }
+          },
+          "401": { "$ref": "#/components/responses/Unauthorized" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "409": { "$ref": "#/components/responses/Conflict" },
+          "422": { "$ref": "#/components/responses/UnprocessableEntity" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/ServerError" }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "feedback.created": {
+      "post": {
+        "operationId": "onFeedbackCreated",
+        "tags": ["Webhooks"],
+        "summary": "First feedback processing result",
+        "description": "The first processing result can have `status: failed` and a null transcript. A retry can emit `feedback.updated`. Treat `feedback.created` and `feedback.updated` as idempotent upserts on `data.feedback.id`.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    },
+    "feedback.updated": {
+      "post": {
+        "operationId": "onFeedbackUpdated",
+        "tags": ["Webhooks"],
+        "summary": "Feedback note re-analysed or edited",
+        "description": "Sent when a previously failed note is re-analysed or an owner edits likes and dislikes. May arrive without an earlier `feedback.created` if initial processing was interrupted; treat as an upsert on `data.feedback.id`.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    },
+    "feedback.deleted": {
+      "post": {
+        "operationId": "onFeedbackDeleted",
+        "tags": ["Webhooks"],
+        "summary": "Feedback note deleted by owner",
+        "description": "Sent when an account owner deletes a feedback note. Partners should delete their stored copy of the note.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FeedbackDeletedWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    },
+    "account.deleted": {
+      "post": {
+        "operationId": "onAccountDeleted",
+        "tags": ["Webhooks"],
+        "summary": "Partner account deleted",
+        "description": "Sent after a partner account and its associated records are deleted.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletedWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    },
+    "pulses.low": {
+      "post": {
+        "operationId": "onPulsesLow",
+        "tags": ["Webhooks"],
+        "summary": "Shared pulse pool reached threshold or zero",
+        "description": "Sent when the partner's shared pulse pool reaches `low_balance_at` or `0`.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PulsesLowWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    },
+    "ping": {
+      "post": {
+        "operationId": "onWebhookPing",
+        "tags": ["Webhooks"],
+        "summary": "Test webhook ping",
+        "description": "Sent when triggered manually via `POST /webhooks/{id}/ping`.",
+        "security": [],
+        "parameters": [
+          { "$ref": "#/components/parameters/WebhookIdHeader" },
+          { "$ref": "#/components/parameters/WebhookTimestampHeader" },
+          { "$ref": "#/components/parameters/WebhookSignatureHeader" }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PingWebhookPayload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Webhook accepted within 10 seconds."
+          },
+          "410": {
+            "description": "Permanently disables the receiving webhook endpoint."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "pk_live_token",
+        "description": "Partner API key prefixed with `pk_live_`. Send as `Authorization: Bearer <api_key>`."
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "description": "Number of seconds to wait before retrying the request.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "parameters": {
+      "ExternalIdPath": {
+        "name": "externalId",
+        "in": "path",
+        "required": true,
+        "description": "Partner's own identifier for the account (for example a location ID).",
+        "schema": {
+          "$ref": "#/components/schemas/ExternalId"
+        }
+      },
+      "SpotIdPath": {
+        "name": "spotId",
+        "in": "path",
+        "required": true,
+        "description": "Partner's own identifier for the spot (for example a table or branch ID).",
+        "schema": {
+          "$ref": "#/components/schemas/ExternalId"
+        }
+      },
+      "UuidIdPath": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Resource UUID.",
+        "schema": {
+          "$ref": "#/components/schemas/Uuid"
+        }
+      },
+      "PageLimitQuery": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Maximum number of records to return per page (1 to 100, default 50).",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 50
+        }
+      },
+      "OpaqueCursorQuery": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Opaque pagination cursor returned in `next_cursor` from the previous page.",
+        "schema": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "WebhookIdHeader": {
+        "name": "webhook-id",
+        "in": "header",
+        "required": true,
+        "description": "Unique event identifier (`evt_...`), identical across retries for deduplication.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "WebhookTimestampHeader": {
+        "name": "webhook-timestamp",
+        "in": "header",
+        "required": true,
+        "description": "Unix timestamp in seconds when Pulse signed the delivery attempt.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "WebhookSignatureHeader": {
+        "name": "webhook-signature",
+        "in": "header",
+        "required": true,
+        "description": "Standard Webhooks HMAC-SHA256 signature formatted as `v1,<base64>`.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "description": "Malformed JSON request body (`invalid_json`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, malformed, or revoked partner API key (`unauthorized`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource does not exist or does not belong to the authenticated partner (`not_found`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Conflict with current resource state (for example `email_cannot_change`, `email_in_use`, `code_unavailable`, or `endpoint_disabled`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "Uploaded file exceeds the 1 MB size limit (`invalid_request`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Uploaded file is not a valid PNG, JPEG, or WebP image (`invalid_request`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "UnprocessableEntity": {
+        "description": "Validation or domain rule failure (`invalid_request`, `invalid_external_id`, `invalid_language`, `invalid_url`, `too_long`, `privacy_url_required`, `invalid_name`, `invalid_widget_sites`, `missing_fields`, `invalid_cursor`, `invalid_month`, `invalid_events`, `too_many_endpoints`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Rate limit exceeded (`rate_limited`). Wait for the `retry-after` interval before retrying.",
+        "headers": {
+          "retry-after": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      },
+      "ServerError": {
+        "description": "Unexpected server error (`server_error`).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorResponse"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "ExternalId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9._:-]{1,100}$",
+        "description": "Partner-defined identifier using 1 to 100 letters, digits, dots, colons, underscores, or hyphens."
+      },
+      "Uuid": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "Accent": {
+        "type": "string",
+        "enum": ["black", "red", "orange", "green", "blue", "purple"],
+        "description": "Feedback page accent color preset."
+      },
+      "NullableAccent": {
+        "anyOf": [{ "$ref": "#/components/schemas/Accent" }, { "type": "null" }]
+      },
+      "SummaryLanguage": {
+        "type": "string",
+        "enum": [
+          "en",
+          "ar",
+          "zh-Hans",
+          "zh-Hant",
+          "cs",
+          "da",
+          "nl",
+          "fi",
+          "fr",
+          "de",
+          "el",
+          "he",
+          "hi",
+          "hu",
+          "id",
+          "it",
+          "ja",
+          "ko",
+          "ms",
+          "nb",
+          "pl",
+          "pt",
+          "ro",
+          "ru",
+          "es",
+          "sw",
+          "sv",
+          "th",
+          "tr",
+          "uk",
+          "ur",
+          "vi"
+        ],
+        "description": "Language code used for translations, summaries, themes, likes, dislikes, and digests."
+      },
+      "NullableSummaryLanguage": {
+        "anyOf": [
+          { "$ref": "#/components/schemas/SummaryLanguage" },
+          { "type": "null" }
+        ]
+      },
+      "BadgeMode": {
+        "type": "string",
+        "enum": ["pulse", "cobrand", "none"],
+        "description": "Footer badge mode configured by Pulse on customer feedback pages."
+      },
+      "WebhookEventType": {
+        "type": "string",
+        "enum": [
+          "feedback.created",
+          "feedback.updated",
+          "feedback.deleted",
+          "account.deleted",
+          "pulses.low",
+          "ping"
+        ]
+      },
+      "WebhookDeliveryStatus": {
+        "type": "string",
+        "enum": ["pending", "delivered", "failed"]
+      },
+      "ErrorDetail": {
+        "type": "object",
+        "required": ["code", "message"],
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Machine-readable error code."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable explanation of the error."
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "required": ["error"],
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        }
+      },
+      "DeletedResponse": {
+        "type": "object",
+        "required": ["deleted"],
+        "additionalProperties": false,
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "const": true
+          }
+        }
+      },
+      "PartnerTheme": {
+        "type": "object",
+        "required": [
+          "default_question",
+          "default_accent",
+          "default_thank_you_message",
+          "default_summary_language"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "default_question": {
+            "type": ["string", "null"]
+          },
+          "default_accent": {
+            "$ref": "#/components/schemas/NullableAccent"
+          },
+          "default_thank_you_message": {
+            "type": ["string", "null"]
+          },
+          "default_summary_language": {
+            "$ref": "#/components/schemas/NullableSummaryLanguage"
+          }
+        }
+      },
+      "PartnerBadge": {
+        "type": "object",
+        "required": ["mode", "label", "url", "privacy_url"],
+        "additionalProperties": false,
+        "properties": {
+          "mode": {
+            "$ref": "#/components/schemas/BadgeMode"
+          },
+          "label": {
+            "type": ["string", "null"]
+          },
+          "url": {
+            "type": ["string", "null"],
+            "format": "uri"
+          },
+          "privacy_url": {
+            "type": ["string", "null"],
+            "format": "uri"
+          }
+        }
+      },
+      "Partner": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "contact_email",
+          "pulses_remaining",
+          "low_balance_at",
+          "theme",
+          "badge"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "slug": { "type": "string" },
+          "name": { "type": "string" },
+          "contact_email": { "type": "string", "format": "email" },
+          "pulses_remaining": {
+            "type": "integer",
+            "description": "Shared pulse pool balance. Can become negative after a refund if pulses were already consumed."
+          },
+          "low_balance_at": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Balance threshold that triggers low-balance email alerts and `pulses.low` webhooks."
+          },
+          "theme": { "$ref": "#/components/schemas/PartnerTheme" },
+          "badge": { "$ref": "#/components/schemas/PartnerBadge" }
+        }
+      },
+      "PartnerUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "contact_email": {
+            "type": "string",
+            "format": "email",
+            "description": "Partner contact email for partner dashboard sign-in and operational alerts."
+          },
+          "low_balance_at": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "default_question": {
+            "type": ["string", "null"],
+            "maxLength": 120,
+            "description": "Default prompt shown on feedback pages (up to 120 characters after trimming). Pass `null` to clear."
+          },
+          "default_accent": {
+            "$ref": "#/components/schemas/NullableAccent"
+          },
+          "default_thank_you_message": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "Default confirmation message shown after submission (up to 200 characters after trimming). Pass `null` to clear."
+          },
+          "default_summary_language": {
+            "$ref": "#/components/schemas/NullableSummaryLanguage"
+          },
+          "badge_label": {
+            "type": ["string", "null"],
+            "maxLength": 60,
+            "description": "Co-brand label shown next to Pulse in `cobrand` mode (up to 60 characters after trimming). Pass `null` to clear."
+          },
+          "badge_url": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "HTTPS URL linked from `badge_label`. Pass `null` to clear."
+          },
+          "privacy_url": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "HTTPS privacy policy URL. Required when `badge.mode` is `none`."
+          }
+        }
+      },
+      "PartnerCredit": {
+        "type": "object",
+        "required": [
+          "pulses",
+          "price_cents",
+          "currency",
+          "reference",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "pulses": {
+            "type": "integer",
+            "description": "Pulses added (positive) or refunded (negative)."
+          },
+          "price_cents": {
+            "type": ["integer", "null"],
+            "description": "Price in minor currency units, or `null` when not applicable."
+          },
+          "currency": {
+            "type": ["string", "null"],
+            "description": "Three-letter currency code (for example `USD`), or `null`."
+          },
+          "reference": {
+            "type": "string",
+            "description": "Unique credit ledger reference (for example invoice, pilot, or checkout ID)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerBalance": {
+        "type": "object",
+        "required": ["pulses_remaining", "low_balance_at", "credits"],
+        "additionalProperties": false,
+        "properties": {
+          "pulses_remaining": { "type": "integer" },
+          "low_balance_at": { "type": "integer", "minimum": 0 },
+          "credits": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PartnerCredit" }
+          }
+        }
+      },
+      "BalanceCheckoutRequest": {
+        "type": "object",
+        "required": ["pulses"],
+        "additionalProperties": false,
+        "properties": {
+          "pulses": {
+            "type": "integer",
+            "enum": [250, 500, 1000],
+            "description": "Supported partner pool top-up pack size."
+          }
+        }
+      },
+      "BalanceCheckoutResponse": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Hosted checkout URL that anyone on the partner team can pay."
+          }
+        }
+      },
+      "PartnerUsageAccount": {
+        "type": "object",
+        "required": ["id", "external_id", "name", "pulses"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "external_id": { "type": ["string", "null"] },
+          "name": { "type": ["string", "null"] },
+          "pulses": { "type": "integer", "minimum": 1 }
+        }
+      },
+      "PartnerUsage": {
+        "type": "object",
+        "required": ["month", "total", "accounts"],
+        "additionalProperties": false,
+        "properties": {
+          "month": {
+            "type": "string",
+            "pattern": "^\\d{4}-(0[1-9]|1[0-2])$"
+          },
+          "total": { "type": "integer", "minimum": 0 },
+          "accounts": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/PartnerUsageAccount" }
+          }
+        }
+      },
+      "AccountBranding": {
+        "type": "object",
+        "required": [
+          "question",
+          "accent",
+          "thank_you_message",
+          "google_review_url",
+          "logo_url"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": ["string", "null"] },
+          "accent": { "$ref": "#/components/schemas/NullableAccent" },
+          "thank_you_message": { "type": ["string", "null"] },
+          "google_review_url": {
+            "type": ["string", "null"],
+            "format": "uri"
+          },
+          "logo_url": {
+            "type": ["string", "null"],
+            "description": "Versioned relative path for the uploaded logo (for example `/api/businesses/{code}/logo?v={version}`), or `null` if no logo is set."
+          }
+        }
+      },
+      "AccountBrandingInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": ["string", "null"],
+            "maxLength": 120,
+            "description": "Account-specific feedback prompt (up to 120 characters after trimming). Pass `null` to fall back to the partner default."
+          },
+          "accent": {
+            "$ref": "#/components/schemas/NullableAccent"
+          },
+          "thank_you_message": {
+            "type": ["string", "null"],
+            "maxLength": 200,
+            "description": "Account-specific thank-you message (up to 200 characters after trimming). Pass `null` to fall back to the partner default."
+          },
+          "google_review_url": {
+            "type": ["string", "null"],
+            "format": "uri",
+            "maxLength": 500,
+            "description": "HTTPS Google review URL (`g.page`, `maps.app.goo.gl`, `search.google.com/local/writereview`, or `google.com/maps`). Pass `null` to clear."
+          }
+        }
+      },
+      "AccountWidget": {
+        "type": "object",
+        "required": ["key", "sites"],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": ["string", "null"],
+            "description": "Public widget key (`pk_...`) provisioned once `widget_sites` is first set, or `null` if never enabled."
+          },
+          "sites": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Normalized origins allowed to embed this account's widget."
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": [
+          "id",
+          "external_id",
+          "name",
+          "email",
+          "code",
+          "feedback_url",
+          "summary_language",
+          "email_alerts",
+          "branding",
+          "widget",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "external_id": { "type": ["string", "null"] },
+          "name": { "type": ["string", "null"] },
+          "email": { "type": "string", "format": "email" },
+          "code": {
+            "type": ["string", "null"],
+            "description": "Unique public slug used in `feedback_url`."
+          },
+          "feedback_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Base feedback page URL for this account (`/f/{code}`)."
+          },
+          "summary_language": {
+            "$ref": "#/components/schemas/SummaryLanguage"
+          },
+          "email_alerts": { "type": "boolean" },
+          "branding": { "$ref": "#/components/schemas/AccountBranding" },
+          "widget": { "$ref": "#/components/schemas/AccountWidget" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "AccountUpsertRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Business or location display name (required on create, up to 100 characters after trimming)."
+          },
+          "email": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 300,
+            "description": "Account owner login email (required on create; cannot be changed after creation)."
+          },
+          "summary_language": {
+            "$ref": "#/components/schemas/SummaryLanguage"
+          },
+          "email_alerts": {
+            "type": "boolean",
+            "description": "Whether Pulse emails the account owner for each new note."
+          },
+          "widget_sites": {
+            "anyOf": [
+              {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              { "type": "null" }
+            ],
+            "description": "Up to 10 HTTPS origins (or `http://localhost` for local development) allowed to embed the widget. Pass `null` or `[]` to disable embedding."
+          },
+          "branding": {
+            "$ref": "#/components/schemas/AccountBrandingInput"
+          }
+        }
+      },
+      "AccountListResponse": {
+        "type": "object",
+        "required": ["data", "next_cursor"],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Account" }
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "Opaque cursor for the next page, or `null` on the final page."
+          }
+        }
+      },
+      "AccountRef": {
+        "type": "object",
+        "required": ["id", "external_id"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "external_id": { "type": ["string", "null"] }
+        }
+      },
+      "SpotSummary": {
+        "type": "object",
+        "required": ["id", "external_id", "name", "slug"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "external_id": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "slug": { "type": "string" }
+        }
+      },
+      "Spot": {
+        "type": "object",
+        "required": ["id", "external_id", "name", "slug", "feedback_url"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "external_id": { "type": ["string", "null"] },
+          "name": { "type": "string" },
+          "slug": {
+            "type": "string",
+            "description": "Immutable URL slug preserved across renames."
+          },
+          "feedback_url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Direct QR feedback URL for this spot (`/f/{code}?spot={slug}`)."
+          }
+        }
+      },
+      "SpotUpsertRequest": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Spot display name (up to 60 characters after trimming)."
+          }
+        }
+      },
+      "SpotListResponse": {
+        "type": "object",
+        "required": ["data"],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Spot" }
+          }
+        }
+      },
+      "WidgetContext": {
+        "type": "object",
+        "description": "Untrusted host-page metadata attached by the embedded widget. Every field is optional.",
+        "properties": {
+          "page": { "type": "string", "maxLength": 300 },
+          "title": { "type": "string", "maxLength": 200 },
+          "referrer": { "type": "string" },
+          "browser": { "type": "string", "maxLength": 300 },
+          "screen": { "type": "string", "maxLength": 20 },
+          "language": { "type": "string", "maxLength": 20 },
+          "appVersion": { "type": "string", "maxLength": 50 },
+          "userId": { "type": "string", "maxLength": 100 },
+          "userEmail": { "type": "string", "maxLength": 200 },
+          "custom": {
+            "type": "object",
+            "description": "Up to 10 partner-supplied key-value strings (values up to 200 characters).",
+            "maxProperties": 10,
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        }
+      },
+      "Feedback": {
+        "type": "object",
+        "required": [
+          "id",
+          "account",
+          "spot",
+          "created_at",
+          "status",
+          "source",
+          "channel",
+          "duration",
+          "has_audio",
+          "customer_name",
+          "sentiment",
+          "language",
+          "transcript",
+          "translation",
+          "translation_language",
+          "summary",
+          "themes",
+          "likes",
+          "dislikes",
+          "context"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "account": { "$ref": "#/components/schemas/AccountRef" },
+          "spot": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/SpotSummary" },
+              { "type": "null" }
+            ]
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "status": {
+            "type": "string",
+            "enum": ["processing", "ready", "failed"],
+            "description": "Processing lifecycle status. A transcript may arrive while `status` is still `processing`."
+          },
+          "source": {
+            "type": "string",
+            "enum": ["voice", "text"]
+          },
+          "channel": {
+            "type": "string",
+            "enum": ["qr", "widget", "test"]
+          },
+          "duration": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Recording duration in seconds, or `null` for text notes."
+          },
+          "has_audio": { "type": "boolean" },
+          "customer_name": { "type": ["string", "null"] },
+          "sentiment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["positive", "neutral", "negative"]
+              },
+              { "type": "null" }
+            ]
+          },
+          "language": {
+            "type": ["string", "null"],
+            "description": "Detected spoken language name in English (for example `English`, `Turkish`, or `Nigerian Pidgin`)."
+          },
+          "transcript": { "type": ["string", "null"] },
+          "translation": {
+            "type": ["string", "null"],
+            "description": "Translation into `translation_language`, or `null` when already spoken in `translation_language`."
+          },
+          "translation_language": {
+            "$ref": "#/components/schemas/SummaryLanguage"
+          },
+          "summary": { "type": ["string", "null"] },
+          "themes": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "likes": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Up to 5 short positive phrases in `translation_language`."
+          },
+          "dislikes": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Up to 5 short negative phrases in `translation_language`."
+          },
+          "context": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/WidgetContext" },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "FeedbackListResponse": {
+        "type": "object",
+        "required": ["data", "next_cursor"],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/Feedback" }
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "description": "Opaque cursor for the next page, or `null` on the final page."
+          }
+        }
+      },
+      "FeedbackAudioResponse": {
+        "type": "object",
+        "required": ["url", "expires_in"],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "description": "Presigned URL to download the audio recording."
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Lifetime of the signed URL in seconds (currently 3600)."
+          }
+        }
+      },
+      "WebhookEndpoint": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "description",
+          "events",
+          "enabled",
+          "disabled_reason",
+          "failing_since",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "url": { "type": "string", "format": "uri" },
+          "description": { "type": ["string", "null"] },
+          "events": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WebhookEventType" },
+            "description": "Subscribed event types. An empty array subscribes to all events."
+          },
+          "enabled": { "type": "boolean" },
+          "disabled_reason": { "type": ["string", "null"] },
+          "failing_since": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "WebhookEndpointWithSecret": {
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "description",
+          "events",
+          "enabled",
+          "disabled_reason",
+          "failing_since",
+          "created_at",
+          "secret"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "url": { "type": "string", "format": "uri" },
+          "description": { "type": ["string", "null"] },
+          "events": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WebhookEventType" },
+            "description": "Subscribed event types. An empty array subscribes to all events."
+          },
+          "enabled": { "type": "boolean" },
+          "disabled_reason": { "type": ["string", "null"] },
+          "failing_since": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "secret": {
+            "type": "string",
+            "description": "Standard Webhooks signing secret prefixed with `whsec_`. Shown once on creation or secret rotation."
+          }
+        }
+      },
+      "WebhookEndpointListResponse": {
+        "type": "object",
+        "required": ["data"],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WebhookEndpoint" }
+          }
+        }
+      },
+      "WebhookEndpointCreateRequest": {
+        "type": "object",
+        "required": ["url"],
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2000,
+            "description": "Public HTTPS endpoint URL without embedded credentials or private network addresses."
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/WebhookEventType" },
+            "description": "Optional list of event types. Omit or pass `[]` to receive all events."
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "WebhookEndpointUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 2000
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 20,
+            "items": { "$ref": "#/components/schemas/WebhookEventType" }
+          },
+          "description": {
+            "type": ["string", "null"],
+            "maxLength": 200
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Set `true` to re-enable a disabled endpoint and clear `failing_since`; set `false` to disable."
+          }
+        }
+      },
+      "WebhookDelivery": {
+        "type": "object",
+        "required": [
+          "id",
+          "endpoint_id",
+          "event_id",
+          "event_type",
+          "status",
+          "attempts",
+          "next_attempt_at",
+          "last_status_code",
+          "last_error",
+          "delivered_at",
+          "created_at"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/components/schemas/Uuid" },
+          "endpoint_id": { "$ref": "#/components/schemas/Uuid" },
+          "event_id": {
+            "type": "string",
+            "description": "Stable event ID (`evt_...`) sent in the `webhook-id` header across all retries."
+          },
+          "event_type": { "$ref": "#/components/schemas/WebhookEventType" },
+          "status": { "$ref": "#/components/schemas/WebhookDeliveryStatus" },
+          "attempts": { "type": "integer", "minimum": 0 },
+          "next_attempt_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Scheduled next retry timestamp when `status` is `pending`, otherwise `null`."
+          },
+          "last_status_code": { "type": ["integer", "null"] },
+          "last_error": { "type": ["string", "null"] },
+          "delivered_at": {
+            "type": ["string", "null"],
+            "format": "date-time"
+          },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "WebhookDeliveryListResponse": {
+        "type": "object",
+        "required": ["data", "next_cursor"],
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/WebhookDelivery" }
+          },
+          "next_cursor": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Delivery UUID to pass as `cursor` for the next page, or `null` on the final page."
+          }
+        }
+      },
+      "WebhookEventBase": {
+        "type": "object",
+        "required": ["id", "type", "created_at", "data"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Event identifier prefixed with `evt_`."
+          },
+          "type": { "$ref": "#/components/schemas/WebhookEventType" },
+          "created_at": { "type": "string", "format": "date-time" }
+        }
+      },
+      "FeedbackWebhookPayload": {
+        "allOf": [
+          { "$ref": "#/components/schemas/WebhookEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["feedback.created", "feedback.updated"]
+              },
+              "data": {
+                "type": "object",
+                "required": ["feedback"],
+                "additionalProperties": false,
+                "properties": {
+                  "feedback": { "$ref": "#/components/schemas/Feedback" }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "FeedbackDeletedWebhookPayload": {
+        "allOf": [
+          { "$ref": "#/components/schemas/WebhookEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "feedback.deleted"
+              },
+              "data": {
+                "type": "object",
+                "required": ["feedback"],
+                "additionalProperties": false,
+                "properties": {
+                  "feedback": {
+                    "type": "object",
+                    "required": ["id", "account"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": { "$ref": "#/components/schemas/Uuid" },
+                      "account": { "$ref": "#/components/schemas/AccountRef" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "AccountDeletedWebhookPayload": {
+        "allOf": [
+          { "$ref": "#/components/schemas/WebhookEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "account.deleted"
+              },
+              "data": {
+                "type": "object",
+                "required": ["account"],
+                "additionalProperties": false,
+                "properties": {
+                  "account": { "$ref": "#/components/schemas/AccountRef" }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PulsesLowWebhookPayload": {
+        "allOf": [
+          { "$ref": "#/components/schemas/WebhookEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "pulses.low"
+              },
+              "data": {
+                "type": "object",
+                "required": [
+                  "pulses_remaining",
+                  "low_balance_at",
+                  "top_up_url"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "pulses_remaining": { "type": "integer" },
+                  "low_balance_at": { "type": "integer", "minimum": 0 },
+                  "top_up_url": { "type": "string", "format": "uri" }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PingWebhookPayload": {
+        "allOf": [
+          { "$ref": "#/components/schemas/WebhookEventBase" },
+          {
+            "type": "object",
+            "required": ["type", "data"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "ping"
+              },
+              "data": {
+                "type": "object",
+                "required": ["message"],
+                "additionalProperties": false,
+                "properties": {
+                  "message": { "type": "string" }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}
