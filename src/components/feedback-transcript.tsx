@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 
 interface FeedbackTranscriptProps {
   feedbackId: string
+  processing: boolean
   initialTranscript: string | null
   /** Set when the recording is not in the owner's language, e.g. "French". */
   language: string | null
@@ -17,13 +18,14 @@ const GIVE_UP_MS = 5 * 60 * 1000
 
 export function FeedbackTranscript({
   feedbackId,
+  processing,
   initialTranscript,
   language,
 }: FeedbackTranscriptProps) {
   const router = useRouter()
   const [transcript, setTranscript] = useState(initialTranscript)
   const [state, setState] = useState<State>(
-    initialTranscript ? 'ready' : 'waiting',
+    initialTranscript && !processing ? 'ready' : 'waiting',
   )
 
   useEffect(() => {
@@ -41,6 +43,7 @@ export function FeedbackTranscript({
       if (!data) return
       if (data.transcript) {
         setTranscript(data.transcript)
+        if (data.status === 'processing') return
         setState('ready')
         // The summary, translation and sentiment around this are server-rendered.
         router.refresh()

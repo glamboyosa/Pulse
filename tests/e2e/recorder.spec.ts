@@ -37,3 +37,47 @@ test('a guest who is heard clearly sees no warning', async ({ context }) => {
   await page.waitForTimeout(5000)
   await expect(page.getByText(HOLD_CLOSER)).toHaveCount(0)
 })
+
+test('a dropped reply retries the same recording without another decode', async ({
+  context,
+}) => {
+  const code = await business()
+  const page = await customerWithVoice(context)
+  await page.addInitScript(() => {
+    const decode = AudioContext.prototype.decodeAudioData
+    AudioContext.prototype.decodeAudioData = function (...args) {
+      performance.mark('audio-decode')
+      return decode.apply(this, args)
+    }
+  })
+  const attempts: Array<FormData> = []
+  await page.route('**/api/feedback/submit', async (route) => {
+    const request = route.request()
+    const form = await new Response(new Uint8Array(request.postDataBuffer()!), {
+      headers: request.headers(),
+    }).formData()
+    attempts.push(form)
+    if (attempts.length === 1) return route.abort()
+    return route.fulfill({
+      json: { success: true, feedbackId: crypto.randomUUID() },
+    })
+  })
+  await page.goto('/f/' + code)
+  await page.getByRole('button', { name: /start recording/i }).click()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: /stop recording/i }).click()
+  const send = page.getByRole('button', { name: /send feedback/i })
+  await expect(send).toBeVisible()
+  const decodes = () =>
+    page.evaluate(() => performance.getEntriesByName('audio-decode').length)
+  await expect.poll(decodes).toBe(2)
+  await send.click()
+  await expect(page.getByText(/your recording didn't send/i)).toBeVisible()
+  await send.click()
+  await expect(page.getByText('Thank you!', { exact: true })).toBeVisible()
+  expect(await decodes()).toBe(2)
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0].get('submissionId')).toBeTruthy()
+  expect(attempts[1].get('submissionId')).toBe(attempts[0].get('submissionId'))
+  expect(attempts[1].get('loudness')).toBe(attempts[0].get('loudness'))
+})

@@ -48,6 +48,8 @@ describe('updateBranding', () => {
 
     expect(await brandingFor(owner.uniqueCode!)).toEqual({
       userId: owner.id,
+      accepting: true,
+      offer: null,
       businessName: owner.businessName,
       question: 'How was your meal tonight?',
       accent: ACCENTS.green,

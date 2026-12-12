@@ -24,7 +24,7 @@ export default async function FeedbackPage({
   const { id } = await params
   const { spot: spotParam, test: testParam } = await searchParams
 
-  const branding = await brandingFor(id)
+  const branding = await brandingFor(id, { includeOffer: true })
   if (!branding) {
     notFound()
   }
@@ -82,6 +82,9 @@ export default async function FeedbackPage({
           )}
         </div>
         <FeedbackForm
+          key={id}
+          accepting={branding.accepting}
+          offer={testNote ? null : branding.offer}
           businessId={id}
           spot={spot?.slug ?? null}
           accent={branding.accent}

@@ -793,7 +793,7 @@ export const feedbackForEvent = async (feedbackId: string) => {
 
 /**
  * The partner's notes, oldest first, so a partner can sync by following
- * next_cursor until it is null and keep the last one for next time.
+ * next_cursor until it is null. The since filter includes the boundary.
  */
 export const listPartnerFeedback = async (
   partnerId: string,

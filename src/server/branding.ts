@@ -4,6 +4,7 @@ import type { Accent } from '@/lib/branding-options'
 import type { BadgeMode } from '@/db/schema'
 import { db } from '@/db/index'
 import { partners, users } from '@/db/schema'
+import { publicOffer } from '@/server/vouchers'
 import {
   AUDIO_KEY_PREFIX,
   deleteAudio as deleteObject,
@@ -40,6 +41,8 @@ export type BrandingInput = {
 
 /** What the customer page shows. Everything here is public. */
 export type Branding = {
+  accepting: boolean
+  offer: string | null
   userId: string
   businessName: string
   question: string | null
@@ -273,11 +276,19 @@ export const logoPathFor = (
  * business. For a partner's account, the partner's defaults fill in what the
  * account hasn't set, and the partner's deal sets the footer.
  */
-export const brandingFor = async (code: string): Promise<Branding | null> => {
+export const brandingFor = async (
+  code: string,
+  options?: { includeOffer: boolean },
+): Promise<Branding | null> => {
   const row = (
     await db
       .select({
         userId: users.id,
+        own: users.pulsesRemaining,
+        pool: partners.pulsesRemaining,
+        voucherEnabled: users.voucherEnabled,
+        voucherOffer: users.voucherOffer,
+        voucherMonthlyCap: users.voucherMonthlyCap,
         businessName: users.businessName,
         question: users.feedbackQuestion,
         accent: users.accentColor,
@@ -307,6 +318,10 @@ export const brandingFor = async (code: string): Promise<Branding | null> => {
   const accent = row.accent ?? row.partner?.accent ?? null
   return {
     userId: row.userId,
+    accepting: row.own > 0 || (row.pool ?? 0) > 0,
+    offer: options?.includeOffer
+      ? await publicOffer({ ...row, id: row.userId })
+      : null,
     // Set at onboarding together with the code, so a business with a code has one.
     businessName: row.businessName ?? '',
     question: row.question ?? row.partner?.question ?? null,

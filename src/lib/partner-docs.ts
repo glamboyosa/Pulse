@@ -28,19 +28,21 @@ export const partnerDocsIntro = (appUrl: string): Array<PartnerDocBlock> => [
 export const partnerDocs = (appUrl: string): Array<PartnerDocSection> => [
   {
     id: 'first-15-minutes',
-    title: 'First 15 minutes',
+    title: 'Your first feedback link',
     blocks: [
       {
         kind: 'text',
-        text: 'From an API key to your first `feedback.created` webhook. You need the key Pulse sent you and a public HTTPS URL that accepts a POST.',
+        text: `Email support@pulseapp.click for a key. These requests change live data. Use fresh IDs for a demo.`,
       },
-      { kind: 'text', text: '**1. Set your key.**' },
+      {
+        kind: 'text',
+        text: '**1. Check your key.** Set `PULSE_KEY` in your server environment. Keep it out of browser code.',
+      },
       {
         kind: 'code',
         language: 'sh',
-        code: `export PULSE_KEY="pk_live_…"
-export PULSE="${appUrl}/api/partner/v1"
-curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
+        code: `export PULSE="${appUrl}/api/partner/v1"
+curl -sS --fail-with-body "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
       },
       {
         kind: 'text',
@@ -48,37 +50,25 @@ curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
       },
       {
         kind: 'text',
-        text: '**2. Add a webhook endpoint.** Keep the `secret` it returns: it is shown once.',
+        text: '**2. Create a location.** Replace `OWNER_EMAIL` with an unused address you control. It becomes the owner’s login and cannot be changed through the API.',
       },
       {
         kind: 'code',
         language: 'sh',
-        code: `curl -s -X POST "$PULSE/webhooks" \\
+        code: `curl -sS --fail-with-body -X PUT "$PULSE/accounts/demo-001" \\
   -H "Authorization: Bearer $PULSE_KEY" \\
   -H "Content-Type: application/json" \\
-  -d '{"url": "https://example.com/pulse-webhook", "events": ["feedback.created"]}'`,
-      },
-      {
-        kind: 'text',
-        text: "**3. PUT an account** with your own ID for the business. The email is the owner's login, so use one you can read.",
-      },
-      {
-        kind: 'code',
-        language: 'sh',
-        code: `curl -s -X PUT "$PULSE/accounts/demo-001" \\
-  -H "Authorization: Bearer $PULSE_KEY" \\
-  -H "Content-Type: application/json" \\
-  -d '{"name": "Test Café 130", "email": "you+demo@example.com"}'`,
+  -d '{"name": "Test Café 130", "email": "OWNER_EMAIL"}'`,
       },
       { kind: 'text', text: '`201` the first time, `200` after that.' },
       {
         kind: 'text',
-        text: '**4. PUT a spot** with your own ID for the table.',
+        text: '**3. Create a table.** Repeat both PUTs with the same IDs if a connection drops.',
       },
       {
         kind: 'code',
         language: 'sh',
-        code: `curl -s -X PUT "$PULSE/accounts/demo-001/spots/table-1" \\
+        code: `curl -sS --fail-with-body -X PUT "$PULSE/accounts/demo-001/spots/table-1" \\
   -H "Authorization: Bearer $PULSE_KEY" \\
   -H "Content-Type: application/json" \\
   -d '{"name": "Table 1"}'`,
@@ -91,11 +81,19 @@ curl -s "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
       },
       {
         kind: 'text',
-        text: '**5. Open the `feedback_url`** on your phone, record or type a short note, and send it. It uses one pulse from your pool.',
+        text: '**4. Open the returned `feedback_url`.** Use it for your table QR code. To test a submission, send a note and check your partner dashboard. This costs one pulse.',
       },
       {
         kind: 'text',
-        text: '**6. Receive `feedback.created`.** Within a minute your endpoint gets the note with its transcript, summary and sentiment. Check the signature (see Webhooks), answer `2xx`, and the delivery shows as delivered in your partner dashboard.',
+        text: '**Optional webhook.** Before sending a note, register your own public HTTPS URL once. Save the returned `secret` securely and verify signatures as described in Webhooks. Check `GET /webhooks` before repeating a POST after a timeout.',
+      },
+      {
+        kind: 'code',
+        language: 'sh',
+        code: `curl -sS --fail-with-body -X POST "$PULSE/webhooks" \\
+  -H "Authorization: Bearer $PULSE_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{"url": "https://YOUR_HOST/pulse-webhook", "events": ["feedback.created", "feedback.updated"]}'`,
       },
     ],
   },
@@ -352,7 +350,7 @@ Pulse.open({
       },
       {
         kind: 'text',
-        text: 'To sync, follow `next_cursor` until it is `null`, and keep the last cursor for next time.',
+        text: 'Read `data` and pass `next_cursor` as `cursor` until it is `null`. Overlap `since` windows and upsert by ID. Recheck processing notes and periodically reconcile older records for late arrivals.',
       },
       {
         kind: 'code',
@@ -386,7 +384,7 @@ Pulse.open({
       },
       {
         kind: 'text',
-        text: "`status` is `processing`, `ready` or `failed` (nothing usable was said). A guest's reply address is never included.",
+        text: 'A transcript can arrive during `processing`. Check again for `ready` or `failed`. Reply addresses stay private.',
       },
       {
         kind: 'text',

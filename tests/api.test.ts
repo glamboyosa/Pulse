@@ -96,9 +96,11 @@ const submit = (
   ip = '10.0.0.1',
   type = 'audio/mp4',
   turnstileToken?: string,
+  submissionId?: string,
 ) => {
   const form = new FormData()
   form.append('code', code)
+  if (submissionId) form.append('submissionId', submissionId)
   if (turnstileToken) form.append('turnstileToken', turnstileToken)
   form.append(
     'audio',
@@ -125,6 +127,28 @@ beforeEach(async () => {
     return Promise.resolve()
   })
 })
+
+it.each([1, 5])(
+  'deduplicates concurrent recordings and a lost reply with %i credits',
+  async (pulsesRemaining) => {
+    const owner = await createBusiness({ pulsesRemaining })
+    const id = crypto.randomUUID()
+    const send = async (code: string) => {
+      const response = await submit(code, undefined, undefined, undefined, id)
+      expect(response.status).toBe(200)
+      return ((await response.json()) as { feedbackId: string }).feedbackId
+    }
+    const code = owner.uniqueCode!
+    const ids = await Promise.all([send(code), send(code), send(code)])
+    expect(new Set(ids).size).toBe(1)
+    expect(await send(code)).toBe(ids[0])
+    expect(await pulsesOf(owner.id)).toBe(pulsesRemaining - 1)
+    expect(await db.select().from(feedback)).toHaveLength(1)
+    expect(background.tasks).toHaveLength(1)
+    const other = await createBusiness()
+    expect(await send(other.uniqueCode!)).not.toBe(ids[0])
+  },
+)
 
 describe('owner data is private', () => {
   it('requires a session for feedback, stats, pulses and audio', async () => {

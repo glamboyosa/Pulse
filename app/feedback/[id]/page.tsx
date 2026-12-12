@@ -160,6 +160,7 @@ export default async function FeedbackPage({ params }: FeedbackPageProps) {
 
             <FeedbackTranscript
               feedbackId={feedbackId}
+              processing={feedbackData.status === 'processing'}
               initialTranscript={transcript}
               language={feedbackData.translation ? feedbackData.language : null}
             />
