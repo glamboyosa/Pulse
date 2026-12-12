@@ -776,9 +776,12 @@ export const findPartnerFeedback = async (
 }
 
 /** A note and its account's partner, for webhooks; null if no partner owns it. */
-export const feedbackForEvent = async (feedbackId: string) => {
+export const feedbackForEvent = async (
+  feedbackId: string,
+  connection: Pick<typeof db, 'select'> = db,
+) => {
   const row = (
-    await db
+    await connection
       .select({ ...feedbackColumns, partnerId: users.partnerId })
       .from(feedback)
       .innerJoin(users, eq(users.id, feedback.userId))

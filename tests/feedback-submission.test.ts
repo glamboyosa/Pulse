@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { GET as recover } from '../app/api/cron/feedback/route'
 import { createBusiness, pulsesOf, resetDatabase } from './support/db'
 import { db } from '@/db/index'
 import { feedback, users } from '@/db/schema'
@@ -208,10 +209,11 @@ describe('processing', () => {
       code: owner.uniqueCode!,
       audio: recording(),
       durationSeconds: 8,
+      loudness: [-22, -14],
       customerName: null,
     })
     if (!('business' in result)) throw new Error('Unexpected replay')
-    return { owner, feedbackId: result.feedbackId, business: result.business }
+    return { owner, feedbackId: result.feedbackId }
   }
   const audio = { buffer: Buffer.from('x'), type: 'audio/mp4' }
 
@@ -251,8 +253,8 @@ describe('processing', () => {
   })
 
   it('saves the transcript and its analysis, then emails the owner', async () => {
-    const { owner, feedbackId, business } = await submitted()
-    await processFeedback(feedbackId, business, { audio })
+    const { owner, feedbackId } = await submitted()
+    await processFeedback(feedbackId, { audio })
 
     const [row] = await db
       .select()
@@ -278,7 +280,7 @@ describe('processing', () => {
   })
 
   it('emails the English translation of feedback in another language', async () => {
-    const { feedbackId, business } = await submitted()
+    const { feedbackId } = await submitted()
     ai.transcribe.mockResolvedValueOnce('Le service était trop lent.')
     ai.analyse.mockResolvedValueOnce({
       sentiment: 'negative',
@@ -288,7 +290,7 @@ describe('processing', () => {
       summary: 'Service was too slow.',
       themes: ['wait time'],
     })
-    await processFeedback(feedbackId, business, { audio })
+    await processFeedback(feedbackId, { audio })
 
     expect(ai.analyse).toHaveBeenCalledWith('Le service était trop lent.', 'en')
     const [row] = await db
@@ -311,7 +313,7 @@ describe('processing', () => {
   })
 
   it("translates into a German owner's language, whatever the customer spoke", async () => {
-    const { owner, feedbackId, business } = await submitted()
+    const { owner, feedbackId } = await submitted()
     await db
       .update(users)
       .set({ summaryLanguage: 'de' })
@@ -325,7 +327,7 @@ describe('processing', () => {
       summary: 'Der Service war zu langsam.',
       themes: ['Wartezeit'],
     })
-    await processFeedback(feedbackId, business, { audio })
+    await processFeedback(feedbackId, { audio })
 
     expect(ai.analyse).toHaveBeenCalledWith('The service was too slow.', 'de')
     const [row] = await db
@@ -503,10 +505,94 @@ describe('processing', () => {
     })
   })
 
+  const sweep = () =>
+    recover(
+      new Request('https://pulse.test/api/cron/feedback', {
+        headers: { authorization: 'Bearer test-cron-secret' },
+      }),
+    )
+
+  it('recovers interrupted work without a page visit or duplicate spend', async () => {
+    expect(
+      (await recover(new Request('https://pulse.test/api/cron/feedback')))
+        .status,
+    ).toBe(401)
+    const { owner, feedbackId } = await submitted(5)
+    await db
+      .update(feedback)
+      .set({ analysisStartedAt: new Date(0) })
+      .where(eq(feedback.id, feedbackId))
+    storage.downloadAudio.mockResolvedValue(audio)
+    await Promise.all([sweep(), sweep()])
+    expect(storage.downloadAudio).toHaveBeenCalledTimes(1)
+    expect(ai.transcribe).toHaveBeenCalledWith(
+      audio.buffer,
+      audio.type,
+      [-22, -14],
+    )
+    expect(emails.low).toHaveBeenCalledTimes(1)
+    expect(emails.received).toHaveBeenCalledTimes(1)
+    expect(await pulsesOf(owner.id)).toBe(4)
+    const [saved] = await db.select().from(feedback)
+    expect(saved).toMatchObject({
+      status: 'ready',
+      creationPending: false,
+      analysisAttempts: 1,
+    })
+  })
+
+  it('finalizes expired and exhausted recordings without blocking later jobs', async () => {
+    const { feedbackId } = await submitted()
+    await db
+      .update(feedback)
+      .set({ analysisStartedAt: new Date(0), audioKey: null })
+      .where(eq(feedback.id, feedbackId))
+    const other = await submitted()
+    await db
+      .update(feedback)
+      .set({ analysisStartedAt: new Date(0), analysisAttempts: 2 })
+      .where(eq(feedback.id, other.feedbackId))
+    storage.downloadAudio.mockRejectedValueOnce(new Error('unavailable'))
+    await sweep()
+    expect(await db.select().from(feedback)).toMatchObject(
+      Array.from({ length: 2 }, () => ({
+        status: 'failed',
+        creationPending: false,
+        recordingLevels: null,
+      })),
+    )
+    expect(await (await sweep()).json()).toEqual({ checked: 0, errors: 0 })
+  })
+
+  it('retries a provider outage from the transcript but leaves silence alone', async () => {
+    const first = await submitted()
+    ai.analyse.mockRejectedValueOnce(new Error('provider unavailable'))
+    await processFeedback(first.feedbackId, { audio })
+    const second = await submitted()
+    ai.transcribe.mockResolvedValueOnce('')
+    await processFeedback(second.feedbackId, { audio })
+    expect(await (await sweep()).json()).toEqual({ checked: 0, errors: 0 })
+    await db.execute(
+      sql`update feedback set analysis_retry_at=now() where analysis_retry_at is not null`,
+    )
+    expect(await (await sweep()).json()).toEqual({ checked: 1, errors: 0 })
+    expect(ai.transcribe).toHaveBeenCalledTimes(2)
+    expect(ai.analyse).toHaveBeenCalledTimes(2)
+    expect(emails.received).toHaveBeenCalledTimes(2)
+    const [saved] = await db
+      .select()
+      .from(feedback)
+      .where(eq(feedback.id, first.feedbackId))
+    expect(saved).toMatchObject({
+      analysisRetryAt: null,
+      summary: 'Sam loved the coffee.',
+    })
+  })
+
   it('marks the feedback failed when transcription fails, and still emails', async () => {
-    const { feedbackId, business } = await submitted()
+    const { feedbackId } = await submitted()
     ai.transcribe.mockRejectedValueOnce(new Error('ElevenLabs down'))
-    await processFeedback(feedbackId, business, { audio })
+    await processFeedback(feedbackId, { audio })
     const [row] = await db
       .select()
       .from(feedback)
@@ -524,8 +610,8 @@ describe('processing', () => {
       [1, true],
     ] as const) {
       emails.low.mockClear()
-      const { feedbackId, business } = await submitted(start)
-      await processFeedback(feedbackId, business, { audio })
+      const { feedbackId } = await submitted(start)
+      await processFeedback(feedbackId, { audio })
       expect(emails.low.mock.calls.length > 0).toBe(shouldEmail)
     }
   })
@@ -615,7 +701,7 @@ describe('typed feedback', () => {
 
   it('stores the text straight away, spends a pulse and analyses it without transcribing', async () => {
     const owner = await createBusiness({ pulsesRemaining: 3 })
-    const { feedbackId, business } = await typed(
+    const { feedbackId } = await typed(
       owner.uniqueCode!,
       '  The room was too cold.  ',
     )
@@ -630,7 +716,7 @@ describe('typed feedback', () => {
       status: 'processing',
     })
 
-    await processFeedback(feedbackId, business, { typed: true })
+    await processFeedback(feedbackId, { typed: true })
     expect(ai.transcribe).not.toHaveBeenCalled()
     expect(ai.analyse).toHaveBeenCalledWith('The room was too cold.', 'en')
     const [row] = await db
@@ -674,11 +760,8 @@ describe('typed feedback', () => {
 
   it('does not analyse typed feedback again once it is ready', async () => {
     const owner = await createBusiness()
-    const { feedbackId, business } = await typed(
-      owner.uniqueCode!,
-      'Lovely service.',
-    )
-    await processFeedback(feedbackId, business, { typed: true })
+    const { feedbackId } = await typed(owner.uniqueCode!, 'Lovely service.')
+    await processFeedback(feedbackId, { typed: true })
     ai.analyse.mockClear()
     await retryAnalysis(feedbackId)
     expect(ai.analyse).not.toHaveBeenCalled()

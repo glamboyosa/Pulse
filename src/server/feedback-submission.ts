@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 import type { WidgetContext } from '@/server/widget'
 import { db } from '@/db/index'
@@ -13,10 +13,10 @@ import {
 import { sendLowPulseEmail } from '@/lib/email/low-pulse'
 import { findSpot } from '@/server/spots'
 import { TEST_NOTE_LIMIT } from '@/server/test-notes'
-import {
-  emitFeedbackEvent,
-  notifyPartnerBalance,
-} from '@/server/partner-events'
+import { sendPartnerLowPulseEmail } from '@/lib/email/partner-low-pulse'
+import { queuePartnerBalance } from '@/server/partner-events'
+import { feedbackForEvent } from '@/server/partners'
+import { deliverDue, enqueueEvent } from '@/server/webhooks'
 import {
   AUDIO_KEY_PREFIX,
   deleteAudio,
@@ -220,6 +220,7 @@ const spend = async (code: string, test: boolean, connection: Connection) => {
 }
 
 export type SubmissionInput = {
+  loudness?: number[] | null
   submissionId?: string
   code: string
   audio: Blob
@@ -282,12 +283,14 @@ export const submitTypedFeedback = async (input: {
       userId: business.id,
       spotId: spot?.id ?? null,
       partnerId: business.partnerId,
+      balanceAfter: business.pulsesRemaining,
       customerName: input.customerName,
       contactEmail: input.contactEmail ?? null,
       source: 'text',
       ...channelFields(input),
       transcript: text,
       status: 'processing',
+      creationPending: true,
     })
     return { feedbackId, business }
   })
@@ -363,6 +366,8 @@ export const submitFeedback = async (
         userId: owner.id,
         spotId: location.value?.id ?? null,
         partnerId: claim.partnerId,
+        recordingLevels: input.loudness,
+        balanceAfter: claim.pulsesRemaining,
         customerName: input.customerName,
         contactEmail: input.contactEmail ?? null,
         ...channelFields(input),
@@ -372,6 +377,7 @@ export const submitFeedback = async (
           Math.max(0, Math.round(input.durationSeconds)),
         ),
         status: 'processing',
+        creationPending: true,
       })
       pendingCommit = claim
       return claim
@@ -411,6 +417,7 @@ export type FeedbackSource =
       }
     }
   | { typed: true }
+  | { exhausted: true }
 
 /**
  * Transcribes a recording, or takes the typed text, and analyses it. A
@@ -420,6 +427,7 @@ export type FeedbackSource =
 export const analyseFeedback = async (
   feedbackId: string,
   source: FeedbackSource,
+  attempt = 0,
 ) => {
   const rows = await db
     .select({ row: feedback, summaryLanguage: users.summaryLanguage })
@@ -431,8 +439,15 @@ export const analyseFeedback = async (
   if (!found) return null
   const { row, summaryLanguage } = found
 
+  if (row.analysisAttempts !== attempt) return null
+  const lease = and(
+    eq(feedback.id, feedbackId),
+    eq(feedback.analysisAttempts, attempt),
+    eq(feedback.status, 'processing'),
+  )
+  let providerFailed = false
   let transcript: string | null = null
-  if ('typed' in source) {
+  if (!('audio' in source)) {
     transcript = row.transcript
   } else {
     try {
@@ -443,26 +458,26 @@ export const analyseFeedback = async (
           source.audio.loudness,
         )) || null
     } catch (error) {
+      providerFailed = true
       console.error('[feedback] transcription failed', { feedbackId, error })
     }
   }
 
   // Make speech readable while the model works and reuse it after a restart.
   if (transcript && 'audio' in source) {
-    await db
-      .update(feedback)
-      .set({ transcript })
-      .where(eq(feedback.id, feedbackId))
+    await db.update(feedback).set({ transcript }).where(lease)
   }
 
-  const analysis = transcript
-    ? await analyseTranscript(transcript, summaryLanguage).catch(
-        (error: unknown) => {
-          console.error('[feedback] analysis failed', { feedbackId, error })
-          return null
-        },
-      )
-    : null
+  const analysis =
+    transcript && !('exhausted' in source)
+      ? await analyseTranscript(transcript, summaryLanguage).catch(
+          (error: unknown) => {
+            providerFailed = true
+            console.error('[feedback] analysis failed', { feedbackId, error })
+            return null
+          },
+        )
+      : null
 
   // Keep the customer's own words when they spoke the owner's language, even
   // if the model returned a cleaned-up "translation". The model decides, not
@@ -482,79 +497,124 @@ export const analyseFeedback = async (
   ]
     .filter(Boolean)
     .slice(0, 4)
-  const [saved] = await db
-    .update(feedback)
-    .set({
-      transcript,
-      sentiment: analysis?.sentiment ?? null,
-      customerName: row.customerName ?? analysis?.customerName ?? null,
-      language: analysis?.language ?? null,
-      translation,
-      translationLanguage: summaryLanguage,
-      summary: analysis?.summary ?? null,
-      themes,
-      likes: tidyPhrases(analysis?.likes ?? []),
-      dislikes: tidyPhrases(analysis?.dislikes ?? []),
-      status: transcript ? 'ready' : 'failed',
-    })
-    .where(eq(feedback.id, feedbackId))
-    .returning()
-  return saved
+  // A crash after commit leaves deliveries available to the webhook worker.
+  return db.transaction(async (tx) => {
+    const [saved] = await tx
+      .update(feedback)
+      .set({
+        transcript,
+        sentiment: analysis?.sentiment ?? null,
+        customerName: row.customerName ?? analysis?.customerName ?? null,
+        language: analysis?.language ?? null,
+        translation,
+        translationLanguage: summaryLanguage,
+        summary: analysis?.summary ?? null,
+        themes,
+        likes: tidyPhrases(analysis?.likes ?? []),
+        dislikes: tidyPhrases(analysis?.dislikes ?? []),
+        status: transcript ? 'ready' : 'failed',
+        analysisRetryAt: providerFailed ? retryAt(attempt) : null,
+        creationPending: false,
+        recordingLevels:
+          transcript || !providerFailed || attempt >= MAX_ANALYSIS_RETRIES
+            ? null
+            : row.recordingLevels,
+        balanceAfter: null,
+      })
+      .where(lease)
+      .returning()
+    if (!saved) return null
+    const found = await feedbackForEvent(feedbackId, tx)
+    const deliveries = found
+      ? await enqueueEvent(
+          found.partnerId,
+          row.creationPending ? 'feedback.created' : 'feedback.updated',
+          { feedback: found.feedback },
+          { feedbackId },
+          tx,
+        )
+      : []
+    const low =
+      row.creationPending &&
+      saved.partnerId &&
+      row.balanceAfter !== null &&
+      saved.channel !== 'test'
+        ? await queuePartnerBalance(tx, saved.partnerId, row.balanceAfter)
+        : undefined
+    return {
+      ...saved,
+      created: row.creationPending,
+      spentBalance: row.balanceAfter,
+      deliveries: deliveries.concat(low?.deliveries ?? []),
+      partnerEmail: low?.email,
+      eventPartner: found?.partnerId ?? saved.partnerId,
+    }
+  })
 }
 
-/** Analyses a new submission, then emails the owner. */
+const notifyAnalysis = async (
+  saved: NonNullable<Awaited<ReturnType<typeof analyseFeedback>>>,
+) => {
+  const deliver = async () => {
+    if (!saved.eventPartner) return
+    await deliverDue({ ids: saved.deliveries })
+    await deliverDue({ partnerId: saved.eventPartner, limit: 10 })
+  }
+  const notify = async () => {
+    if (!saved.created) return
+    const [owner] = await db
+      .select({
+        email: users.email,
+        name: users.businessName,
+        alerts: users.emailAlerts,
+        partnerId: users.partnerId,
+      })
+      .from(users)
+      .where(eq(users.id, saved.userId))
+    if (!owner) return
+    const name = owner.name || owner.email.split('@')[0]
+    const remaining = saved.spentBalance
+    const balance = async () => {
+      if (remaining === null || saved.channel === 'test') return
+      if (saved.partnerEmail) await sendPartnerLowPulseEmail(saved.partnerEmail)
+      else if (
+        !saved.partnerId &&
+        !owner.partnerId &&
+        LOW_BALANCE_THRESHOLDS.has(remaining)
+      )
+        await sendLowPulseEmail({
+          to: owner.email,
+          userName: name,
+          pulsesRemaining: remaining,
+        })
+    }
+    await Promise.all([
+      owner.alerts &&
+        sendFeedbackReceivedEmail({
+          to: owner.email,
+          ...feedbackEmailParams(saved, name),
+        }),
+      balance(),
+    ]).catch(() =>
+      console.error('[feedback] notification failed', { feedbackId: saved.id }),
+    )
+  }
+  await Promise.all([notify(), deliver()])
+}
+
 export const processFeedback = async (
   feedbackId: string,
-  business: Business,
   source: FeedbackSource,
 ): Promise<void> => {
   const saved = await analyseFeedback(feedbackId, source)
-  if (!saved) return
-
-  const ownerName = business.businessName || business.email.split('@')[0]
-  const owner = await db
-    .select({ emailAlerts: users.emailAlerts, partnerId: users.partnerId })
-    .from(users)
-    .where(eq(users.id, business.id))
-  const notifyOwner = async () => {
-    if (owner.at(0)?.emailAlerts)
-      await sendFeedbackReceivedEmail({
-        to: business.email,
-        ...feedbackEmailParams(saved, ownerName),
-      }).catch((error) =>
-        console.error('[feedback] notification email failed', {
-          feedbackId,
-          error,
-        }),
-      )
-  }
-  const notifyBalance = async () => {
-    if (business.partnerId) {
-      await notifyPartnerBalance(business.partnerId, business.pulsesRemaining)
-    } else if (
-      !business.test &&
-      // A partner's account spending pulses it bought before joining falls
-      // back to the partner's pool, so its owner has nothing to buy.
-      !owner.at(0)?.partnerId &&
-      LOW_BALANCE_THRESHOLDS.has(business.pulsesRemaining)
-    ) {
-      await sendLowPulseEmail({
-        to: business.email,
-        userName: ownerName,
-        pulsesRemaining: business.pulsesRemaining,
-      }).catch((error) =>
-        console.error('[feedback] low balance email failed', { error }),
-      )
-    }
-  }
-  await Promise.all([
-    notifyOwner(),
-    notifyBalance(),
-    emitFeedbackEvent('feedback.created', feedbackId),
-  ])
+  if (saved) await notifyAnalysis(saved)
 }
 
 export const MAX_ANALYSIS_RETRIES = 3
+const retryAt = (attempt: number) =>
+  attempt >= MAX_ANALYSIS_RETRIES
+    ? null
+    : new Date(Date.now() + 60000 * 2 ** attempt * (1 + Math.random() * 0.25))
 const STUCK_AFTER = sql`interval '10 minutes'`
 
 /**
@@ -564,46 +624,98 @@ const STUCK_AFTER = sql`interval '10 minutes'`
  * statement, so page reloads can't start two runs, and retries stop after
  * MAX_ANALYSIS_RETRIES.
  */
-export const retryAnalysis = async (feedbackId: string): Promise<void> => {
-  // A last run that died leaves the row 'processing' with no retries left.
-  await db.execute(sql`
-    update feedback set status = 'failed'
-    where id = ${feedbackId} and status = 'processing'
-      and analysis_attempts >= ${MAX_ANALYSIS_RETRIES}
-      and analysis_started_at < now() - ${STUCK_AFTER}
-  `)
-  const claimed = await db.execute<{ audio_key: string | null }>(sql`
+export const retryAnalysis = async (
+  feedbackId: string,
+  scheduled = false,
+): Promise<void> => {
+  const claimed = await db.execute<{
+    audio_key: string | null
+    analysis_attempts: number
+    recording_levels: number[] | null
+    exhausted: boolean
+  }>(sql`
     update feedback set
       status = 'processing',
-      analysis_attempts = analysis_attempts + 1,
-      analysis_started_at = now()
+      analysis_attempts = least(analysis_attempts + 1, ${MAX_ANALYSIS_RETRIES + 1}),
+      analysis_started_at = now(), analysis_retry_at=null
     where id = ${feedbackId}
       -- Not analysed yet, or a recording from before statuses existed that
       -- never got a transcript.
-      and (status <> 'ready' or (transcript is null and audio_key is not null))
-      and (audio_key is not null or transcript is not null)
-      and analysis_attempts < ${MAX_ANALYSIS_RETRIES}
+      and (status <> 'ready' or analysis_retry_at <= now() or (transcript is null and audio_key is not null))
+      and (not ${scheduled} or status = 'processing' or analysis_retry_at <= now())
+      and (status='processing' or analysis_attempts < ${MAX_ANALYSIS_RETRIES})
       and (status <> 'processing' or analysis_started_at < now() - ${STUCK_AFTER})
-    returning case when transcript is null then audio_key end as audio_key
+    returning analysis_attempts,recording_levels,analysis_attempts > ${MAX_ANALYSIS_RETRIES}
+      or (audio_key is null and transcript is null) as exhausted,case when transcript is null then audio_key end as audio_key
   `)
   const claim = claimed.rows.at(0)
   if (!claim) return
 
+  let saved
   try {
-    const saved = await analyseFeedback(
+    saved = await analyseFeedback(
       feedbackId,
-      claim.audio_key
-        ? { audio: await downloadAudio(claim.audio_key) }
-        : { typed: true },
+      claim.exhausted
+        ? { exhausted: true }
+        : claim.audio_key
+          ? {
+              audio: {
+                ...(await downloadAudio(claim.audio_key)),
+                loudness: claim.recording_levels,
+              },
+            }
+          : { typed: true },
+      claim.analysis_attempts,
     )
-    if (saved) await emitFeedbackEvent('feedback.updated', feedbackId)
-  } catch (error) {
-    console.error('[feedback] retry failed', { feedbackId, error })
-    await db
-      .update(feedback)
-      .set({ status: 'failed' })
-      .where(eq(feedback.id, feedbackId))
+  } catch {
+    console.error('[feedback] retry failed', { feedbackId })
+    if (claim.analysis_attempts >= MAX_ANALYSIS_RETRIES) {
+      saved = await analyseFeedback(
+        feedbackId,
+        { exhausted: true },
+        claim.analysis_attempts,
+      )
+    } else {
+      await db
+        .update(feedback)
+        .set({
+          status: claim.audio_key ? 'failed' : 'ready',
+          analysisRetryAt: retryAt(claim.analysis_attempts),
+        })
+        .where(
+          and(
+            eq(feedback.id, feedbackId),
+            eq(feedback.analysisAttempts, claim.analysis_attempts),
+            eq(feedback.status, 'processing'),
+          ),
+        )
+      return
+    }
   }
+  if (saved) await notifyAnalysis(saved)
+}
+
+/** Cron reuses the page retry claim, so overlapping workers cannot spend another credit or process the same attempt twice. */
+export const recoverFeedback = async () => {
+  const due = await db.execute<{ id: string }>(sql`
+    select id from feedback where
+      (status = 'processing' and analysis_started_at < now() - ${STUCK_AFTER})
+      or analysis_retry_at <= now()
+    order by coalesce(analysis_retry_at, analysis_started_at)
+    limit 10
+  `)
+  const start = Date.now()
+  let errors = 0
+  let checked = 0
+  for (let i = 0; i < due.rows.length && Date.now() - start < 180000; i += 2) {
+    const batch = due.rows.slice(i, i + 2)
+    const results = await Promise.allSettled(
+      batch.map((row) => retryAnalysis(row.id, true)),
+    )
+    errors += results.filter((result) => result.status === 'rejected').length
+    checked += batch.length
+  }
+  return { checked, errors }
 }
 
 /**
@@ -615,19 +727,12 @@ export const retryAnalysis = async (feedbackId: string): Promise<void> => {
  * one still retries it.
  */
 export const retryStuckAnalyses = async (userId: string): Promise<void> => {
-  await db.execute(sql`
-    update feedback set status = 'failed'
-    where user_id = ${userId} and status = 'processing'
-      and analysis_attempts >= ${MAX_ANALYSIS_RETRIES}
-      and analysis_started_at < now() - ${STUCK_AFTER}
-  `)
   const stuck = await db.execute<{ id: string }>(sql`
     select id from feedback
     where user_id = ${userId}
-      and analysis_attempts < ${MAX_ANALYSIS_RETRIES}
       and (
         (status = 'processing' and analysis_started_at < now() - ${STUCK_AFTER})
-        or (status = 'ready' and transcript is null and audio_key is not null)
+        or (status = 'ready' and analysis_attempts < ${MAX_ANALYSIS_RETRIES} and transcript is null and audio_key is not null)
       )
     order by created_at desc
     limit 1

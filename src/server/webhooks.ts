@@ -272,9 +272,10 @@ export const enqueueEvent = async (
   type: WebhookEvent,
   data: Record<string, unknown>,
   options: { feedbackId?: string | null; only?: string } = {},
+  connection: Pick<typeof db, 'select' | 'insert'> = db,
 ) => {
   const endpoints = (
-    await db
+    await connection
       .select()
       .from(webhookEndpoints)
       .where(
@@ -299,7 +300,7 @@ export const enqueueEvent = async (
     created_at: new Date().toISOString(),
     data,
   }
-  const rows = await db
+  const rows = await connection
     .insert(webhookDeliveries)
     .values(
       endpoints.map((endpoint) => ({

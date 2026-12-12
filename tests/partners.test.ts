@@ -12,7 +12,9 @@ import {
 } from '@/db/schema'
 import { brandingFor, updateBranding } from '@/server/branding'
 import {
+  analyseFeedback,
   claimPulse,
+  recoverFeedback,
   processFeedback,
   submitFeedback,
   submitTypedFeedback,
@@ -226,9 +228,50 @@ describe('processFeedback for a partner account', () => {
       text: 'Die Suppe war kalt.',
       customerName: null,
     })
-    await processFeedback(result.feedbackId, result.business, { typed: true })
+    await processFeedback(result.feedbackId, { typed: true })
     return result.feedbackId
   }
+
+  it('queues creation atomically even if the first worker never starts', async () => {
+    const partner = await makePartner(10)
+    const { account } = await putAccount(partner, 'demo-130', {
+      name: 'Test Cafe 130',
+      email: 'demo130@example.test',
+    })
+    await createEndpoint(partner.id, {
+      url: 'https://pos.example.test/hook',
+      events: ['feedback.created'],
+    })
+    const result = await submitTypedFeedback({
+      code: account.uniqueCode!,
+      text: 'The soup was cold.',
+      customerName: null,
+    })
+    await db
+      .update(feedback)
+      .set({ analysisStartedAt: new Date(0) })
+      .where(eq(feedback.id, result.feedbackId))
+    await recoverFeedback()
+    await processFeedback(result.feedbackId, { typed: true })
+    expect(await poolOf(partner.id)).toBe(9)
+    expect(await db.select().from(webhookDeliveries)).toMatchObject([
+      { eventType: 'feedback.created', status: 'delivered' },
+    ])
+    const next = await submitTypedFeedback({
+      code: account.uniqueCode!,
+      text: 'The soup was hot.',
+      customerName: null,
+    })
+    await analyseFeedback(next.feedbackId, { typed: true })
+    const [pending] = await db
+      .select()
+      .from(webhookDeliveries)
+      .where(eq(webhookDeliveries.feedbackId, next.feedbackId))
+    expect(pending).toMatchObject({
+      eventType: 'feedback.created',
+      status: 'pending',
+    })
+  })
 
   it('sends a signed feedback.created webhook with the analysis and spot', async () => {
     const partner = await makePartner(100)
@@ -245,7 +288,7 @@ describe('processFeedback for a partner account', () => {
       customerName: null,
       spot: spot.slug,
     })
-    await processFeedback(result.feedbackId, result.business, { typed: true })
+    await processFeedback(result.feedbackId, { typed: true })
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -282,6 +325,29 @@ describe('processFeedback for a partner account', () => {
     await submit(account.uniqueCode!)
 
     expect(emails.received).not.toHaveBeenCalled()
+  })
+
+  it('persists the empty pool event before sending notifications', async () => {
+    const partner = await makePartner(1)
+    const { account } = await putAccount(partner, 'demo-130', {
+      name: 'Test Cafe 130',
+      email: 'demo130@example.test',
+    })
+    await createEndpoint(partner.id, {
+      url: 'https://pos.example.test/hook',
+      events: ['pulses.low'],
+    })
+    const { feedbackId } = await submitTypedFeedback({
+      code: account.uniqueCode!,
+      text: 'The soup was cold.',
+      customerName: null,
+    })
+    await analyseFeedback(feedbackId, { typed: true })
+    await analyseFeedback(feedbackId, { typed: true })
+    expect(await db.select().from(webhookDeliveries)).toMatchObject([
+      { eventType: 'pulses.low', status: 'pending' },
+    ])
+    expect(emails.partnerLow).not.toHaveBeenCalled()
   })
 
   it('emails the partner and sends pulses.low when the pool reaches its mark', async () => {
