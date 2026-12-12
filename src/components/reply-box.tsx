@@ -34,7 +34,7 @@ export function ReplyBox({
   if (reply.state === 'none') {
     return (
       <section aria-live="polite">
-        <p className="border-2 border-dashed border-foreground p-4 font-semibold text-muted-foreground">
+        <p className="text-sm font-semibold text-muted-foreground">
           {customerName ?? 'This customer'} didn&apos;t leave a way to reply.
         </p>
       </section>

@@ -34,6 +34,7 @@ type JellyWaveProps = {
   motion: boolean
   /** Changes when progress moved without playing (a seek), to redraw it. */
   progressVersion?: number
+  seekControl?: ReactNode
   /** The play button, or whatever sits left of the bars. */
   children?: ReactNode
 }
@@ -67,8 +68,10 @@ export const JellyWave = ({
   playing,
   motion,
   progressVersion = 0,
+  seekControl,
   children,
 }: JellyWaveProps) => {
+  const interactive = Boolean(seekControl)
   const rowRef = useRef<HTMLDivElement>(null)
   const barsRef = useRef<HTMLDivElement>(null)
   const svgRef = useRef<SVGSVGElement>(null)
@@ -172,7 +175,7 @@ export const JellyWave = ({
         bars[k].style.transform = `scaleY(${scale.toFixed(3)})`
         bars[k].style.opacity = k < played ? '1' : '0.25'
       }
-      drawShell()
+      if (!interactive) drawShell()
     }
 
     const kick = (index: number, amount: number, spread: number) => {
@@ -280,7 +283,7 @@ export const JellyWave = ({
       paint()
     })
     resize.observe(row)
-    if (motion) {
+    if (motion && !interactive) {
       box.addEventListener('pointerdown', onDown)
       box.addEventListener('pointermove', onMove)
       box.addEventListener('pointerup', onUp)
@@ -299,20 +302,28 @@ export const JellyWave = ({
       box.removeEventListener('pointercancel', onUp)
       box.removeEventListener('pointerleave', onLeave)
     }
-  }, [heights, motion])
+  }, [heights, motion, interactive])
 
   const restingPlayed = Math.round(restingProgress * heights.length)
   return (
     <div
       ref={rowRef}
-      className="relative isolate flex items-center gap-3 px-3 py-2"
+      className={
+        interactive
+          ? 'relative flex items-center gap-3'
+          : 'relative isolate flex items-center gap-3 px-3 py-2'
+      }
     >
       <svg
         ref={svgRef}
         aria-hidden="true"
         viewBox="0 0 400 52"
         preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-0 -z-10 size-full overflow-visible"
+        className={
+          interactive
+            ? 'hidden'
+            : 'pointer-events-none absolute inset-0 -z-10 size-full overflow-visible'
+        }
       >
         {/* A nominal shape, stretched to fit until the row is measured. */}
         <path
@@ -325,19 +336,22 @@ export const JellyWave = ({
         />
       </svg>
       {children}
-      <div
-        ref={barsRef}
-        aria-hidden="true"
-        className={`flex h-9 flex-1 items-center justify-between gap-[3px] ${motion ? 'cursor-grab touch-pan-y active:cursor-grabbing' : ''}`}
-      >
-        {heights.map((height, position) => (
-          <span
-            // Bars never reorder, so their place in the wave identifies them.
-            key={`bar-${String(position)}`}
-            className="w-full max-w-3 rounded-full bg-foreground will-change-transform"
-            style={{ height, opacity: position < restingPlayed ? 1 : 0.25 }}
-          />
-        ))}
+      <div className="relative flex min-w-0 flex-1 items-center has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4">
+        {seekControl}
+        <div
+          ref={barsRef}
+          aria-hidden="true"
+          className={`flex h-9 flex-1 items-center justify-between ${interactive ? 'gap-[2px] sm:gap-1' : 'gap-[3px]'} ${motion && !interactive ? 'cursor-grab touch-pan-y active:cursor-grabbing' : ''}`}
+        >
+          {heights.map((height, position) => (
+            <span
+              // Bars never reorder, so their place in the wave identifies them.
+              key={`bar-${String(position)}`}
+              className="w-full max-w-3 rounded-full bg-foreground will-change-transform"
+              style={{ height, opacity: position < restingPlayed ? 1 : 0.25 }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -357,44 +371,3 @@ export const usePrefersReducedMotion = () =>
     () => window.matchMedia(REDUCED).matches,
     () => false,
   )
-
-const MOTION_KEY = 'pulse:wave-motion'
-const subscribeMotion = (onChange: () => void) => {
-  window.addEventListener('storage', onChange)
-  window.addEventListener(MOTION_KEY, onChange)
-  return () => {
-    window.removeEventListener('storage', onChange)
-    window.removeEventListener(MOTION_KEY, onChange)
-  }
-}
-// Used when storage is blocked (private mode, strict settings): the choice
-// lasts until the page reloads.
-let unsavedMotion: string | null = null
-const storedMotion = () => {
-  try {
-    return window.localStorage.getItem(MOTION_KEY) ?? unsavedMotion
-  } catch {
-    return unsavedMotion
-  }
-}
-
-const saveWaveMotion = (next: boolean) => {
-  unsavedMotion = next ? 'on' : 'off'
-  try {
-    window.localStorage.setItem(MOTION_KEY, unsavedMotion)
-  } catch {
-    // Blocked: unsavedMotion carries it for this visit.
-  }
-  window.dispatchEvent(new Event(MOTION_KEY))
-}
-
-/**
- * Whether players wobble, as the owner last chose on this device. Defaults to
- * on, or off when the device asks for less motion.
- */
-export const useWaveMotion = () => {
-  const reduced = usePrefersReducedMotion()
-  const stored = useSyncExternalStore(subscribeMotion, storedMotion, () => null)
-  const motion = stored === null ? !reduced : stored === 'on'
-  return [motion, saveWaveMotion] as const
-}
