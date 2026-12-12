@@ -93,7 +93,11 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className="has-[[data-sticky-header]]:scroll-pt-20 motion-safe:has-[[data-sticky-header]]:scroll-smooth"
+    >
       <head>
         <link rel="icon" href="/favicon.svg" />
       </head>
