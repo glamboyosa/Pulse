@@ -113,6 +113,34 @@ describe('submitFeedback', () => {
     )
   })
 
+  it('keeps the work to process when the commit reply is lost', async () => {
+    const owner = await createBusiness()
+    const transaction = db.transaction.bind(db)
+    const reply = vi
+      .spyOn(db, 'transaction')
+      .mockImplementationOnce(async (run) => {
+        await transaction(run)
+        throw new Error('Connection lost after commit')
+      })
+    try {
+      const result = await submitFeedback({
+        code: owner.uniqueCode!,
+        submissionId: crypto.randomUUID(),
+        audio: recording(),
+        durationSeconds: 1,
+        customerName: null,
+      })
+      expect(result).toMatchObject({
+        business: { id: owner.id },
+        audio: { type: 'audio/mp4' },
+      })
+      expect(storage.deleteAudio).not.toHaveBeenCalled()
+      expect(await pulsesOf(owner.id)).toBe(4)
+    } finally {
+      reply.mockRestore()
+    }
+  })
+
   it('caps the stored duration at two minutes', async () => {
     const owner = await createBusiness()
     const { feedbackId } = await submitFeedback({
@@ -176,15 +204,51 @@ describe('submitFeedback', () => {
 describe('processing', () => {
   const submitted = async (pulses = 5) => {
     const owner = await createBusiness({ pulsesRemaining: pulses })
-    const { feedbackId, business } = await submitFeedback({
+    const result = await submitFeedback({
       code: owner.uniqueCode!,
       audio: recording(),
       durationSeconds: 8,
       customerName: null,
     })
-    return { owner, feedbackId, business }
+    if (!('business' in result)) throw new Error('Unexpected replay')
+    return { owner, feedbackId: result.feedbackId, business: result.business }
   }
   const audio = { buffer: Buffer.from('x'), type: 'audio/mp4' }
+
+  it('makes speech readable before analysis and reuses it after interruption', async () => {
+    const { feedbackId } = await submitted()
+    let intermediate
+    ai.analyse.mockImplementationOnce(async () => {
+      const [row] = await db
+        .select()
+        .from(feedback)
+        .where(eq(feedback.id, feedbackId))
+      intermediate = row
+      return null
+    })
+    await analyseFeedback(feedbackId, { audio })
+    expect(intermediate).toMatchObject({
+      transcript: 'Hi, I am Sam. The coffee was great.',
+      status: 'processing',
+      summary: null,
+    })
+    await db
+      .update(feedback)
+      .set({ status: 'processing', analysisStartedAt: new Date(0) })
+      .where(eq(feedback.id, feedbackId))
+    await retryAnalysis(feedbackId)
+    expect(storage.downloadAudio).not.toHaveBeenCalled()
+    expect(ai.transcribe).toHaveBeenCalledTimes(1)
+    expect(ai.analyse).toHaveBeenCalledTimes(2)
+    const [saved] = await db
+      .select()
+      .from(feedback)
+      .where(eq(feedback.id, feedbackId))
+    expect(saved).toMatchObject({
+      status: 'ready',
+      summary: 'Sam loved the coffee.',
+    })
+  })
 
   it('saves the transcript and its analysis, then emails the owner', async () => {
     const { owner, feedbackId, business } = await submitted()

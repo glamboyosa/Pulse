@@ -125,6 +125,7 @@ export const spots = pgTable(
 )
 
 export const feedback = pgTable('feedback', {
+  submissionKey: text('submission_key').unique(),
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id')
     .references(() => users.id)

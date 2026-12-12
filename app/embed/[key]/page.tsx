@@ -58,6 +58,8 @@ export default async function EmbedPage({
             RECORDER_COPY[language].defaultHeading}
         </h1>
         <FeedbackForm
+          key={widget.code}
+          accepting={branding.accepting}
           businessId={widget.code}
           spot={null}
           accent={branding.accent}

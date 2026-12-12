@@ -2,7 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 
 import type { WidgetContext } from '@/server/widget'
 import { db } from '@/db/index'
-import { feedback, users } from '@/db/schema'
+import { feedback, partners, users } from '@/db/schema'
 import { transcribeAudioWithElevenLabs } from '@/lib/ai/elevenlabs'
 import { analyseTranscript } from '@/lib/ai/text-analysis'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
@@ -12,7 +12,7 @@ import {
 } from '@/lib/email/feedback-received'
 import { sendLowPulseEmail } from '@/lib/email/low-pulse'
 import { findSpot } from '@/server/spots'
-import { TEST_NOTE_LIMIT, testNoteKey } from '@/server/test-notes'
+import { TEST_NOTE_LIMIT } from '@/server/test-notes'
 import {
   emitFeedbackEvent,
   notifyPartnerBalance,
@@ -68,14 +68,17 @@ type Business = {
   pulsesRemaining: number
   /** Set when the pulse came from a partner's pool rather than the account's. */
   partnerId: string | null
-  /** The usage month ('YYYY-MM', UTC) a pooled pulse was counted in. */
-  poolMonth: string | null
   /** The owner's own free test note: no pulse was spent. */
   test: boolean
 }
 
-const claimOwnPulse = async (code: string): Promise<Business | null> => {
-  const result = await db.execute<{
+type Connection = Pick<typeof db, 'execute'>
+
+const claimOwnPulse = async (
+  code: string,
+  connection: Connection,
+): Promise<Business | null> => {
+  const result = await connection.execute<{
     id: string
     email: string
     business_name: string | null
@@ -93,20 +96,21 @@ const claimOwnPulse = async (code: string): Promise<Business | null> => {
         businessName: row.business_name,
         pulsesRemaining: row.pulses_remaining,
         partnerId: null,
-        poolMonth: null,
         test: false,
       }
     : null
 }
 
-const claimPartnerPulse = async (code: string): Promise<Business | null> => {
-  const result = await db.execute<{
+const claimPartnerPulse = async (
+  code: string,
+  connection: Connection,
+): Promise<Business | null> => {
+  const result = await connection.execute<{
     id: string
     email: string
     business_name: string | null
     partner_id: string
     pulses_remaining: number
-    month: string
   }>(sql`
     with month as (
       select to_char(now() at time zone 'utc', 'YYYY-MM') as month
@@ -127,8 +131,8 @@ const claimPartnerPulse = async (code: string): Promise<Business | null> => {
         account_external_id = excluded.account_external_id,
         account_name = excluded.account_name
     )
-    select id, email, business_name, partner_id, pulses_remaining, month.month
-    from draw, month
+    select id, email, business_name, partner_id, pulses_remaining
+    from draw
   `)
   const row = result.rows.at(0)
   return row
@@ -138,7 +142,6 @@ const claimPartnerPulse = async (code: string): Promise<Business | null> => {
         businessName: row.business_name,
         pulsesRemaining: row.pulses_remaining,
         partnerId: row.partner_id,
-        poolMonth: row.month,
         test: false,
       }
     : null
@@ -150,16 +153,23 @@ const claimPartnerPulse = async (code: string): Promise<Business | null> => {
  * account a partner owns then draws on the partner's pool. Each draw is one
  * statement, so two submissions can't both spend the last pulse.
  */
-export const claimPulse = async (code: string): Promise<Business | null> =>
-  (await claimOwnPulse(code)) ?? (await claimPartnerPulse(code))
+export const claimPulse = async (
+  code: string,
+  connection: Connection = db,
+): Promise<Business | null> =>
+  (await claimOwnPulse(code, connection)) ??
+  (await claimPartnerPulse(code, connection))
 
 /**
  * Counts one of the owner's free test notes, or returns null when they are
  * used up. Partners' accounts don't get them. One statement, so two notes sent
  * at once can't pass the limit.
  */
-const claimTestNote = async (code: string): Promise<Business | null> => {
-  const result = await db.execute<{
+const claimTestNote = async (
+  code: string,
+  connection: Connection,
+): Promise<Business | null> => {
+  const result = await connection.execute<{
     id: string
     email: string
     business_name: string | null
@@ -186,21 +196,20 @@ const claimTestNote = async (code: string): Promise<Business | null> => {
         businessName: row.business_name,
         pulsesRemaining: row.pulses_remaining,
         partnerId: null,
-        poolMonth: null,
         test: true,
       }
     : null
 }
 
-const spend = async (code: string, test: boolean) => {
+const spend = async (code: string, test: boolean, connection: Connection) => {
   if (!test) {
-    const business = await claimPulse(code)
+    const business = await claimPulse(code, connection)
     if (!business) {
       throw new SubmissionError('This business is not accepting feedback', 402)
     }
     return business
   }
-  const business = await claimTestNote(code)
+  const business = await claimTestNote(code, connection)
   if (!business) {
     throw new SubmissionError(
       `You've used your ${TEST_NOTE_LIMIT} free test notes. Reload the page to leave one that uses a pulse.`,
@@ -210,29 +219,8 @@ const spend = async (code: string, test: boolean) => {
   return business
 }
 
-/** Gives back what the note spent, when storing it failed. */
-const returnPulse = (business: Business) =>
-  business.test
-    ? db.execute(sql`
-        update rate_limits set count = greatest(count - 1, 0), updated_at = now()
-        where key = ${testNoteKey(business.id)}
-      `)
-    : business.partnerId
-      ? db.execute(sql`
-        with pool as (
-          update partners set pulses_remaining = pulses_remaining + 1, updated_at = now()
-          where id = ${business.partnerId}
-        )
-        update partner_pulse_usage set pulses = greatest(pulses - 1, 0)
-        where partner_id = ${business.partnerId} and account_id = ${business.id}
-          and month = ${business.poolMonth}
-      `)
-      : db.execute(sql`
-        update users set pulses_remaining = pulses_remaining + 1, updated_at = now()
-        where id = ${business.id}
-      `)
-
 export type SubmissionInput = {
+  submissionId?: string
   code: string
   audio: Blob
   durationSeconds: number
@@ -284,12 +272,12 @@ export const submitTypedFeedback = async (input: {
     )
   }
 
-  const business = await spend(input.code, input.test ?? false)
+  return db.transaction(async (tx) => {
+    const business = await spend(input.code, input.test ?? false, tx)
 
-  const feedbackId = crypto.randomUUID()
-  try {
-    const spot = await findSpot(business.id, input.spot)
-    await db.insert(feedback).values({
+    const feedbackId = crypto.randomUUID()
+    const spot = await findSpot(business.id, input.spot, tx)
+    await tx.insert(feedback).values({
       id: feedbackId,
       userId: business.id,
       spotId: spot?.id ?? null,
@@ -301,11 +289,8 @@ export const submitTypedFeedback = async (input: {
       transcript: text,
       status: 'processing',
     })
-  } catch (error) {
-    await returnPulse(business)
-    throw error
-  }
-  return { feedbackId, business }
+    return { feedbackId, business }
+  })
 }
 
 /**
@@ -315,11 +300,14 @@ export const submitTypedFeedback = async (input: {
  */
 export const submitFeedback = async (
   input: SubmissionInput,
-): Promise<{
-  feedbackId: string
-  business: Business
-  audio: { buffer: Buffer; type: string }
-}> => {
+): Promise<
+  | { feedbackId: string }
+  | {
+      feedbackId: string
+      business: Business
+      audio: { buffer: Buffer; type: string }
+    }
+> => {
   const audioType = normaliseAudioType(input.audio.type)
   if (!audioType) throw new SubmissionError('Unsupported audio format', 415)
   if (input.audio.size === 0) throw new SubmissionError('Empty recording', 400)
@@ -327,41 +315,89 @@ export const submitFeedback = async (
     throw new SubmissionError('Recording is too large', 413)
   }
 
-  const business = await spend(input.code, input.test ?? false)
+  // Reject closed accounts before uploading. The transaction checks the
+  // balance again because another guest may spend the last pulse meanwhile.
+  const [owner] = await db
+    .select({
+      id: users.id,
+      own: users.pulsesRemaining,
+      pool: partners.pulsesRemaining,
+      previous: input.submissionId
+        ? sql<
+            string | null
+          >`(select id from feedback where submission_key = ${users.id}::text || ':' || ${input.submissionId})`
+        : sql<null>`null`,
+    })
+    .from(users)
+    .leftJoin(partners, eq(users.partnerId, partners.id))
+    .where(eq(users.uniqueCode, input.code))
+  if (!owner)
+    throw new SubmissionError('This business is not accepting feedback', 402)
+
+  const submissionKey = input.submissionId
+    ? `${owner.id}:${input.submissionId}`
+    : null
+  if (owner.previous) return { feedbackId: owner.previous }
+  if (!input.test && owner.own <= 0 && !owner.pool)
+    throw new SubmissionError('This business is not accepting feedback', 402)
 
   const feedbackId = crypto.randomUUID()
-  const audioKey = `${AUDIO_KEY_PREFIX}feedback/${business.id}/${feedbackId}.${AUDIO_EXTENSIONS[audioType]}`
-  let audioBuffer: Buffer
-
+  const audioKey = `${AUDIO_KEY_PREFIX}feedback/${owner.id}/${feedbackId}.${AUDIO_EXTENSIONS[audioType]}`
+  const buffer = Buffer.from(await input.audio.arrayBuffer())
+  let pendingCommit: Business | undefined
   try {
-    audioBuffer = Buffer.from(await input.audio.arrayBuffer())
-    await uploadAudio(audioKey, audioBuffer, audioType)
-    const spot = await findSpot(business.id, input.spot)
-    await db.insert(feedback).values({
-      id: feedbackId,
-      userId: business.id,
-      spotId: spot?.id ?? null,
-      partnerId: business.partnerId,
-      customerName: input.customerName,
-      contactEmail: input.contactEmail ?? null,
-      ...channelFields(input),
-      audioKey,
-      duration: Math.min(
-        MAX_RECORDING_SECONDS,
-        Math.max(0, Math.round(input.durationSeconds)),
-      ),
-      status: 'processing',
+    // Wait for the write even if the lookup fails so cleanup cannot race it.
+    const [uploaded, location] = await Promise.allSettled([
+      uploadAudio(audioKey, buffer, audioType),
+      findSpot(owner.id, input.spot),
+    ])
+    if (uploaded.status === 'rejected') throw uploaded.reason
+    if (location.status === 'rejected') throw location.reason
+    const business = await db.transaction(async (tx) => {
+      const claim = await spend(input.code, input.test ?? false, tx)
+      if (claim.id !== owner.id)
+        throw new SubmissionError('Business changed. Reload the page.', 409)
+      await tx.insert(feedback).values({
+        id: feedbackId,
+        submissionKey,
+        userId: owner.id,
+        spotId: location.value?.id ?? null,
+        partnerId: claim.partnerId,
+        customerName: input.customerName,
+        contactEmail: input.contactEmail ?? null,
+        ...channelFields(input),
+        audioKey,
+        duration: Math.min(
+          MAX_RECORDING_SECONDS,
+          Math.max(0, Math.round(input.durationSeconds)),
+        ),
+        status: 'processing',
+      })
+      pendingCommit = claim
+      return claim
     })
+    return { feedbackId, business, audio: { buffer, type: audioType } }
   } catch (error) {
-    await returnPulse(business)
+    // A concurrent retry can win even when it takes the last credit.
+    const [winner] = await db
+      .select({ feedbackId: feedback.id })
+      .from(feedback)
+      .where(
+        submissionKey
+          ? eq(feedback.submissionKey, submissionKey)
+          : eq(feedback.id, feedbackId),
+      )
+    // A lost COMMIT reply still leaves this request responsible for analysis.
+    if (winner?.feedbackId === feedbackId && pendingCommit) {
+      return {
+        feedbackId,
+        business: pendingCommit,
+        audio: { buffer, type: audioType },
+      }
+    }
     await deleteAudio(audioKey).catch(() => undefined)
+    if (winner) return winner
     throw error
-  }
-
-  return {
-    feedbackId,
-    business,
-    audio: { buffer: audioBuffer, type: audioType },
   }
 }
 
@@ -409,6 +445,14 @@ export const analyseFeedback = async (
     } catch (error) {
       console.error('[feedback] transcription failed', { feedbackId, error })
     }
+  }
+
+  // Make speech readable while the model works and reuse it after a restart.
+  if (transcript && 'audio' in source) {
+    await db
+      .update(feedback)
+      .set({ transcript })
+      .where(eq(feedback.id, feedbackId))
   }
 
   const analysis = transcript
@@ -472,36 +516,42 @@ export const processFeedback = async (
     .select({ emailAlerts: users.emailAlerts, partnerId: users.partnerId })
     .from(users)
     .where(eq(users.id, business.id))
-  if (owner.at(0)?.emailAlerts)
-    await sendFeedbackReceivedEmail({
-      to: business.email,
-      ...feedbackEmailParams(saved, ownerName),
-    }).catch((error) =>
-      console.error('[feedback] notification email failed', {
-        feedbackId,
-        error,
-      }),
-    )
-
-  if (business.partnerId) {
-    await notifyPartnerBalance(business.partnerId, business.pulsesRemaining)
-  } else if (
-    !business.test &&
-    // A partner's account spending pulses it bought before joining falls
-    // back to the partner's pool, so its owner has nothing to buy.
-    !owner.at(0)?.partnerId &&
-    LOW_BALANCE_THRESHOLDS.has(business.pulsesRemaining)
-  ) {
-    await sendLowPulseEmail({
-      to: business.email,
-      userName: ownerName,
-      pulsesRemaining: business.pulsesRemaining,
-    }).catch((error) =>
-      console.error('[feedback] low balance email failed', { error }),
-    )
+  const notifyOwner = async () => {
+    if (owner.at(0)?.emailAlerts)
+      await sendFeedbackReceivedEmail({
+        to: business.email,
+        ...feedbackEmailParams(saved, ownerName),
+      }).catch((error) =>
+        console.error('[feedback] notification email failed', {
+          feedbackId,
+          error,
+        }),
+      )
   }
-
-  await emitFeedbackEvent('feedback.created', feedbackId)
+  const notifyBalance = async () => {
+    if (business.partnerId) {
+      await notifyPartnerBalance(business.partnerId, business.pulsesRemaining)
+    } else if (
+      !business.test &&
+      // A partner's account spending pulses it bought before joining falls
+      // back to the partner's pool, so its owner has nothing to buy.
+      !owner.at(0)?.partnerId &&
+      LOW_BALANCE_THRESHOLDS.has(business.pulsesRemaining)
+    ) {
+      await sendLowPulseEmail({
+        to: business.email,
+        userName: ownerName,
+        pulsesRemaining: business.pulsesRemaining,
+      }).catch((error) =>
+        console.error('[feedback] low balance email failed', { error }),
+      )
+    }
+  }
+  await Promise.all([
+    notifyOwner(),
+    notifyBalance(),
+    emitFeedbackEvent('feedback.created', feedbackId),
+  ])
 }
 
 export const MAX_ANALYSIS_RETRIES = 3
@@ -534,7 +584,7 @@ export const retryAnalysis = async (feedbackId: string): Promise<void> => {
       and (audio_key is not null or transcript is not null)
       and analysis_attempts < ${MAX_ANALYSIS_RETRIES}
       and (status <> 'processing' or analysis_started_at < now() - ${STUCK_AFTER})
-    returning audio_key
+    returning case when transcript is null then audio_key end as audio_key
   `)
   const claim = claimed.rows.at(0)
   if (!claim) return

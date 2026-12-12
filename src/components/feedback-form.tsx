@@ -33,15 +33,22 @@ const RECORDING_TYPES = [
   'audio/ogg;codecs=opus',
 ]
 
+type Recording = {
+  name: 'recorded' | 'sending'
+  audio: Blob
+  url: string
+  seconds: number
+  loudness: Promise<string | null>
+  submissionId?: string
+}
+
 type Stage =
-  | { name: 'loading' }
   | { name: 'not-accepting' }
   | { name: 'idle' }
   | { name: 'asking' }
   | { name: 'denied' }
   | { name: 'recording'; stream: MediaStream }
-  | { name: 'recorded'; audio: Blob; url: string; seconds: number }
-  | { name: 'sending'; audio: Blob; url: string; seconds: number }
+  | Recording
   | { name: 'sent'; feedbackId: string | null }
 
 const sentId = async (response: Response) =>
@@ -193,6 +200,8 @@ function LevelMeter({
 
 export function FeedbackForm({
   businessId,
+  accepting,
+  offer,
   spot,
   accent,
   thankYouMessage,
@@ -202,6 +211,8 @@ export function FeedbackForm({
   language = 'en',
 }: {
   businessId: string
+  accepting: boolean
+  offer?: string | null
   /** The spot slug from the QR link, sent with the recording. */
   spot: string | null
   /** The owner's accent colour, used on the main button. */
@@ -216,9 +227,9 @@ export function FeedbackForm({
 }) {
   const copy = RECORDER_COPY[language]
   const accentStyle = { backgroundColor: accent, color: '#ffffff' }
-  const [stage, setStage] = useState<Stage>({ name: 'loading' })
-  // The owner's voucher offer, if they give one. Not in the widget.
-  const [offer, setOffer] = useState<string | null>(null)
+  const [stage, setStage] = useState<Stage>(
+    accepting || test ? { name: 'idle' } : { name: 'not-accepting' },
+  )
   const [elapsed, setElapsed] = useState(0)
   // The room is louder than the customer's voice at the microphone.
   const [roomTooLoud, setRoomTooLoud] = useState(false)
@@ -299,28 +310,6 @@ export function FeedbackForm({
   const streamRef = useRef<MediaStream | null>(null)
   const startedAtRef = useRef(0)
 
-  useEffect(() => {
-    const checkStatus = async () => {
-      try {
-        const response = await fetch(
-          `/api/businesses/${encodeURIComponent(businessId)}/status`,
-        )
-        const data: { accepting: boolean; offer?: string | null } = response.ok
-          ? await response.json()
-          : { accepting: true }
-        // The owner trying their page doesn't get their own voucher.
-        if (!widget && !test) setOffer(data.offer ?? null)
-        setStage(
-          data.accepting || test ? { name: 'idle' } : { name: 'not-accepting' },
-        )
-      } catch {
-        // If the check fails, let them record; the submit will say if it can't.
-        setStage({ name: 'idle' })
-      }
-    }
-    void checkStatus()
-  }, [businessId, widget, test])
-
   const releaseMicrophone = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop())
     streamRef.current = null
@@ -338,7 +327,8 @@ export function FeedbackForm({
     // Not on page load, when "not accepting" is simply what the page says.
     if (
       stage.name === 'sent' ||
-      (stage.name === 'not-accepting' && previousStage.current !== 'loading')
+      (stage.name === 'not-accepting' &&
+        previousStage.current !== 'not-accepting')
     ) {
       outcomeRef.current?.focus()
     }
@@ -422,6 +412,8 @@ export function FeedbackForm({
         name: 'recorded',
         audio,
         url: URL.createObjectURL(audio),
+        loudness: measureBlobLoudness(audio),
+        submissionId: crypto.randomUUID?.(),
         seconds,
       })
     }
@@ -504,10 +496,11 @@ export function FeedbackForm({
     setError(null)
     setStage({ ...stage, name: 'sending' })
 
-    const loudness = await measureBlobLoudness(stage.audio)
+    const loudness = await stage.loudness
     const extension = stage.audio.type.split('/')[1] || 'webm'
     const form = new FormData()
     form.append('code', businessId)
+    if (stage.submissionId) form.append('submissionId', stage.submissionId)
     form.append('audio', stage.audio, `feedback.${extension}`)
     form.append('duration', String(stage.seconds))
     if (loudness) form.append('loudness', loudness)
@@ -709,11 +702,7 @@ export function FeedbackForm({
               {contactField}
               <Button
                 type="submit"
-                disabled={
-                  sendingText ||
-                  stage.name === 'loading' ||
-                  text.trim().length < 3
-                }
+                disabled={sendingText || text.trim().length < 3}
                 className={`w-full ${primaryButton}`}
                 style={accentStyle}
               >
@@ -762,7 +751,6 @@ export function FeedbackForm({
                             ? undefined
                             : startRecording
                       }
-                      disabled={stage.name === 'loading'}
                       // Not disabled while the browser asks: that would drop
                       // keyboard focus, and Enter couldn't then stop it.
                       aria-disabled={stage.name === 'asking' || undefined}

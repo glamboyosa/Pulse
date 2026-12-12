@@ -115,11 +115,12 @@ export const archiveSpot = async (userId: string, spotId: string) => {
 export const findSpot = async (
   userId: string,
   slug: string | null | undefined,
+  connection: Pick<typeof db, 'select'> = db,
 ): Promise<Spot | null> => {
   if (!slug) return null
   return (
     (
-      await db
+      await connection
         .select({ id: spots.id, name: spots.name, slug: spots.slug })
         .from(spots)
         .where(and(active(userId), eq(spots.slug, slug)))
