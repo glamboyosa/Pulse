@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fieldNoise, scenes } from './field-audio'
 import { scoreTranscript } from './audio-score'
 import { transcribeAudioWithElevenLabs } from '@/lib/ai/elevenlabs'
 import { analyseTranscript } from '@/lib/ai/text-analysis'
@@ -58,29 +59,66 @@ const speech = (text: string, voice: string) => {
   execFileSync('say', ['-v', voice, '-o', file, text])
   return samples(ffmpeg(['-i', file, ...pcm, 'pipe:1']))
 }
-try {
+const field = process.argv.includes('--field')
+const clips = process.env.PULSE_EVAL_CLIPS
+const fixtures = function* () {
+  if (field) {
+    const text =
+      'Hi, my name is Grace. The jollof rice was amazing, but we waited forty minutes for our food'
+    const clean = samples(
+      ffmpeg(['-i', 'tests/e2e/fixtures/feedback.wav', ...pcm, 'pipe:1']),
+    )
+    for (const scene of scenes) {
+      const room = fieldNoise(scene)
+      for (const snr of [5, -5]) {
+        yield {
+          name: scene + '_' + snr,
+          text,
+          snr,
+          clean,
+          room,
+          facts: [/rice|jollof/i, /wait|minute/i],
+          sentiment: 'negative',
+        }
+      }
+    }
+    return
+  }
   for (const item of cases) {
     const clean = speech(item.text, 'Samantha')
-    const mix = clean.slice()
-    if ('snr' in item) {
-      const noise =
-        item.name === 'competing voice'
-          ? speech(
-              'Please bring the menu to the next table, the music is too loud.',
-              'Daniel',
-            )
-          : samples(
-              ffmpeg([
-                '-f',
-                'lavfi',
-                '-i',
-                'anoisesrc=color=pink:seed=130:r=16000:d=15',
-                ...pcm,
-                'pipe:1',
-              ]),
-            )
-      const room = mix.map((_, i) => noise[i % noise.length])
-      const scale = rms(clean) / (rms(room) * 10 ** (item.snr / 20))
+    if (!('snr' in item)) {
+      yield { ...item, clean, room: null, snr: null }
+      continue
+    }
+    const noise =
+      item.name === 'competing voice'
+        ? speech(
+            'Please bring the menu to the next table, the music is too loud.',
+            'Daniel',
+          )
+        : samples(
+            ffmpeg([
+              '-f',
+              'lavfi',
+              '-i',
+              'anoisesrc=color=pink:seed=130:r=16000:d=15',
+              ...pcm,
+              'pipe:1',
+            ]),
+          )
+    yield { ...item, clean, room: clean.map((_, i) => noise[i % noise.length]) }
+  }
+}
+try {
+  for (const item of fixtures()) {
+    const { clean, room, snr } = item
+    const mix = new Float32Array(room?.length ?? clean.length)
+    const offset = Math.floor((mix.length - clean.length) / 2)
+    mix.set(clean, offset)
+    if (room && snr !== null) {
+      const scale =
+        rms(clean) /
+        (rms(room.subarray(offset, offset + clean.length)) * 10 ** (snr / 20))
       for (let i = 0; i < mix.length; i++) mix[i] += room[i] * scale
     }
     const peak = mix.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
@@ -105,6 +143,17 @@ try {
       )
       const audio = readFileSync(path)
       const encoded = performance.now()
+      if (field && clips)
+        copyFileSync(
+          path,
+          join(
+            clips,
+            item.name +
+              '-' +
+              (filter === 'anull' ? 'raw' : 'filtered') +
+              '.wav',
+          ),
+        )
       const sample = {
         name: item.name,
         filter,
@@ -116,6 +165,7 @@ try {
         continue
       }
       try {
+        const started = performance.now()
         const transcript = await transcribeAudioWithElevenLabs(
           audio,
           'audio/wav',
@@ -138,7 +188,7 @@ try {
           JSON.stringify({
             ...sample,
             ...scoreTranscript(item.text, transcript),
-            transcribeMs: Math.round(spoken - encoded),
+            transcribeMs: Math.round(spoken - started),
             analysisMs: analysis
               ? Math.round(performance.now() - spoken)
               : null,
