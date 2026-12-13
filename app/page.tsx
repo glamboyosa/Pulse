@@ -190,11 +190,14 @@ export default async function HomePage() {
           dangerouslySetInnerHTML={{ __html: jsonLdScript(data) }}
         />
       ))}
-      <header className="border-b-2 border-foreground">
+      <header
+        data-sticky-header
+        className="sticky top-0 z-40 border-b-2 border-foreground bg-background"
+      >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-4">
           <Link href="/" className="flex items-center gap-2.5">
             <PulseLogo className="size-8" />
-            <span className="font-display text-3xl font-extrabold tracking-tighter">
+            <span className="font-display text-3xl font-extrabold tracking-tighter max-[359px]:sr-only">
               Pulse
             </span>
           </Link>
@@ -203,10 +206,10 @@ export default async function HomePage() {
             className="flex flex-wrap items-center gap-1 md:gap-6"
           >
             <a
-              href="#how-it-works"
+              href="#spots"
               className="hidden font-semibold hover:underline md:inline"
             >
-              How it works
+              Spots
             </a>
             <a
               href="#features"
@@ -220,9 +223,15 @@ export default async function HomePage() {
             >
               Pricing
             </a>
+            <a
+              href="#faq"
+              className="hidden font-semibold hover:underline md:inline"
+            >
+              FAQ
+            </a>
             <Link
               href="/software"
-              className="hidden font-semibold hover:underline md:inline"
+              className="hidden font-semibold hover:underline lg:inline"
             >
               For software
             </Link>
@@ -437,7 +446,7 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="border-b-2 border-foreground">
+        <section id="faq" className="scroll-mt-4 border-b-2 border-foreground">
           <div className="mx-auto max-w-3xl px-5 py-20">
             <h2 className="mb-10 text-4xl font-extrabold tracking-tight md:text-5xl">
               Questions

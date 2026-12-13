@@ -111,3 +111,42 @@ test('FAQ answers open and close from the keyboard', async ({ page }) => {
   await question.press('Space')
   await expect(answer).toBeHidden()
 })
+
+for (const id of ['spots', 'pricing', 'faq']) {
+  test(`a shared #${id} link with UTM params lands below the sticky header`, async ({
+    page,
+  }) => {
+    // Reduced motion makes the jump instant, so no in-between positions.
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(`/?utm_source=test&utm_medium=share#${id}`)
+    const header = page.getByRole('banner')
+    const section = page.locator(`#${id}`)
+    const gapBelowHeader = async () => {
+      const headerBox = await header.boundingBox()
+      const sectionBox = await section.boundingBox()
+      return sectionBox!.y - (headerBox!.y + headerBox!.height)
+    }
+    // Waits for the jump to the section, then checks it isn't under the header.
+    await expect.poll(gapBelowHeader).toBeLessThan(40)
+    expect(await gapBelowHeader()).toBeGreaterThanOrEqual(0)
+  })
+}
+
+test('header links jump to Spots, Features, Pricing and FAQ', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Section links show from the md breakpoint')
+  await page.goto('/')
+  const nav = page.getByRole('navigation', { name: 'Main' })
+  for (const [name, id] of [
+    ['Spots', 'spots'],
+    ['Features', 'features'],
+    ['Pricing', 'pricing'],
+    ['FAQ', 'faq'],
+  ]) {
+    await nav.getByRole('link', { name, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp(`#${id}$`))
+    await expect(page.locator(`#${id}`)).toBeInViewport()
+  }
+})
