@@ -2,7 +2,7 @@ import { Elysia, t } from 'elysia'
 import { eq } from 'drizzle-orm'
 import { after } from 'next/server'
 
-import { db } from '@/db/index'
+import { db, inSandbox, testingPartner } from '@/db/partner-context'
 import { webhookDeliveries } from '@/db/schema'
 import { PARTNER_TOPUPS } from '@/lib/pricing'
 import { getAudioUrl } from '@/lib/storage/r2'
@@ -44,6 +44,28 @@ import {
   updateEndpoint,
 } from '@/server/webhooks'
 
+// Explicit opt-in keeps checkout, storage and future live effects out of test mode.
+const testRoutes = new Set([
+  'GET /me',
+  'GET /balance',
+  'GET /usage',
+  'GET /accounts',
+  'GET /accounts/:externalId',
+  'PUT /accounts/:externalId',
+  'GET /accounts/:externalId/spots',
+  'PUT /accounts/:externalId/spots/:spotId',
+  'GET /feedback',
+  'GET /feedback/:id',
+  'GET /webhooks',
+  'POST /webhooks',
+  'PATCH /webhooks/:id',
+  'DELETE /webhooks/:id',
+  'POST /webhooks/:id/rotate-secret',
+  'POST /webhooks/:id/ping',
+  'GET /webhook-deliveries',
+  'POST /webhook-deliveries/:id/retry',
+])
+
 const AUDIO_LINK_SECONDS = 3600
 
 const nullableString = (max: number) =>
@@ -66,7 +88,7 @@ const errorBody = (code: string, message: string) => ({
 /**
  * The partner API: a partner's server makes and themes accounts, keeps their
  * spots in step with its own tables, reads feedback and manages webhooks.
- * Every request needs `Authorization: Bearer pk_live_…`. See docs/partner-api.md.
+ * Every request needs `Authorization: Bearer pk_live_… or pk_test_…`. See docs/partner-api.md.
  */
 const app = new Elysia({ prefix: '/api/partner/v1' })
   // Elysia ignores the status of a Response returned from onError, so the
@@ -108,20 +130,27 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
     set.status = 500
     return errorBody('server_error', 'Something went wrong on our side')
   })
-  .derive(async ({ request }) => {
+  .derive(async ({ request, route }) => {
     const partner = await partnerForAuthorization(
       request.headers.get('authorization'),
     )
     if (!partner) {
-      throw new PartnerApiError(
-        401,
-        'unauthorized',
-        'Send a live API key as: Authorization: Bearer pk_live_…',
-      )
+      throw new PartnerApiError(401, 'unauthorized', 'Send a valid Bearer key')
     }
-    await enforceRateLimit(`partner:${partner.id}`, 600, 60_000)
-    // Any request also moves the partner's due webhook retries along.
-    after(() => deliverDue({ partnerId: partner.id, limit: 10 }))
+    const test = testingPartner()
+    if (test) {
+      await enforceRateLimit(`sandbox-api:${partner.id}`, 300, 86400000, db)
+      const endpoint = route.replace('/api/partner/v1', '')
+      if (!testRoutes.has(request.method + ' ' + endpoint)) {
+        throw new PartnerApiError(
+          403,
+          'test_mode',
+          'This operation is unavailable in test mode',
+        )
+      }
+    } else await enforceRateLimit(`partner:${partner.id}`, 600, 60_000)
+    const deliver = () => deliverDue({ partnerId: partner.id, limit: 10 })
+    after(() => (test ? inSandbox(deliver) : deliver()))
     return { partner }
   })
 
@@ -193,6 +222,16 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
   .put(
     '/accounts/:externalId',
     async ({ partner, params, body, set }) => {
+      if (
+        testingPartner() &&
+        (body.widget_sites ||
+          (body.email && !body.email.toLowerCase().endsWith('.test')))
+      )
+        throw new PartnerApiError(
+          422,
+          'invalid_request',
+          'Use a .test email and omit widget sites',
+        )
       const { created, account } = await putAccount(
         partner,
         params.externalId,
@@ -283,7 +322,7 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
   .get(
     '/feedback',
     async ({ partner, query }) => {
-      await enforceRateLimit(`partner-feedback:${partner.id}`, 60, 60_000)
+      await enforceRateLimit(`partner-feedback:${partner.id}`, 60, 60_000, db)
       const account = query.account
         ? await requireAccount(partner.id, query.account)
         : null
@@ -437,8 +476,13 @@ const app = new Elysia({ prefix: '/api/partner/v1' })
     { params: uuidParam },
   )
 
-export const GET = app.fetch
-export const POST = app.fetch
-export const PUT = app.fetch
-export const PATCH = app.fetch
-export const DELETE = app.fetch
+const handle = (request: Request) =>
+  request.headers.get('authorization')?.startsWith('Bearer pk_test_')
+    ? inSandbox(async () => app.fetch(request))
+    : app.fetch(request)
+
+export const GET = handle
+export const POST = handle
+export const PUT = handle
+export const PATCH = handle
+export const DELETE = handle

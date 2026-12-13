@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull } from 'drizzle-orm'
 
-import { db } from '@/db/index'
+import { db } from '@/db/partner-context'
 import { spots } from '@/db/schema'
 
 export const MAX_SPOTS = 50

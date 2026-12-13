@@ -141,6 +141,13 @@
       "when": 1797066851104,
       "tag": "0019_feedback_recovery",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797114203093,
+      "tag": "0020_partner_sandbox",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,13 @@
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
+import { inSandbox, db as testDb } from '@/db/partner-context'
+import { deliverDue } from '@/server/webhooks'
+import {
+  createPreview,
+  readPreview,
+  rotateTestKey,
+  submitSample,
+  pruneSandboxes,
+} from '@/server/playground'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { NextFetchEvent, NextRequest } from 'next/server'
@@ -613,5 +622,114 @@ describe('owner API for a partner account', () => {
     )
 
     expect(response.status).toBe(403)
+  })
+})
+
+describe('hosted partner testing', () => {
+  it('keeps the same external IDs, payments and events isolated and revokes on reset', async () => {
+    const live = key
+    const owner = crypto.randomUUID()
+    key = await rotateTestKey(owner, false)
+    expect(key.startsWith('pk_test_')).toBe(true)
+    expect((await api.get('/me')).status).toBe(200)
+    expect((await api.post('/balance/checkout', { pulses: 250 })).status).toBe(
+      403,
+    )
+    expect(checkout.create).not.toHaveBeenCalled()
+    const path = '/accounts/demo'
+    expect(
+      (await api.put(path, { name: 'Test 130', email: 'demo@example.com' }))
+        .status,
+    ).toBe(422)
+    const created = await api.put(path, {
+      name: 'Test 130',
+      email: 'test130@example.test',
+    })
+    expect(created.status).toBe(201)
+    expect((await api.get(path, 'Bearer ' + live)).status).toBe(404)
+    const table = await (
+      await api.put(path + '/spots/table', { name: 'Table 1' })
+    ).json()
+    expect(table.feedback_url).toContain('/partners/sample/')
+    const url = new URL(table.feedback_url)
+    const endpoint = await api.post('/webhooks', {
+      url: 'https://pos.example.test/notes',
+    })
+    expect(endpoint.status).toBe(201)
+    const ids = await submitSample(
+      url.pathname.split('/').at(-1)!,
+      url.searchParams.get('spot'),
+      null,
+    )
+    expect(ids).toHaveLength(1)
+    await inSandbox(() => deliverDue({ ids: ids! }))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(await (await api.get('/feedback')).json()).toMatchObject({
+      data: [{ spot: { external_id: 'table' } }],
+    })
+    expect(await (await api.get('/me')).json()).toMatchObject({
+      pulses_remaining: 99,
+    })
+    expect(
+      await (await api.get('/feedback', 'Bearer ' + live)).json(),
+    ).toMatchObject({ data: [] })
+    expect(await db.select().from(users)).toHaveLength(0)
+    const preview = await createPreview(owner, 'Test 130', 'Table 2')
+    const link = new URL(preview.spot.feedback_url)
+    const queued = await submitSample(
+      link.pathname.split('/').at(-1)!,
+      link.searchParams.get('spot'),
+      null,
+    )
+    await inSandbox(() => deliverDue({ ids: queued! }))
+    expect((await readPreview(preview.token))?.event).toEqual(
+      JSON.parse(fetchMock.mock.calls.at(-1)![1].body),
+    )
+    const other = await rotateTestKey(crypto.randomUUID(), false)
+    expect((await api.get(path, 'Bearer ' + other)).status).toBe(404)
+    expect(
+      (await api.get('/me', 'Bearer ' + key.replace('pk_test_', 'pk_live_')))
+        .status,
+    ).toBe(401)
+    const old = key
+    key = await rotateTestKey(owner, true)
+    expect((await api.get('/me', 'Bearer ' + old)).status).toBe(401)
+    expect((await api.get(path)).status).toBe(404)
+    expect(
+      await submitSample(
+        url.pathname.split('/').at(-1)!,
+        url.searchParams.get('spot'),
+        null,
+      ),
+    ).toBeNull()
+  })
+  it('previews stay private and sample links cannot overspend', async () => {
+    const demo = await createPreview(null, 'Test 130', 'Table 1')
+    const url = new URL(demo.spot.feedback_url)
+    expect(await readPreview(crypto.randomUUID())).toBeNull()
+    expect(await readPreview(demo.token)).toEqual({ event: null })
+    const results = await Promise.all(
+      Array.from({ length: 7 }, () =>
+        submitSample(
+          url.pathname.split('/').at(-1)!,
+          url.searchParams.get('spot'),
+          'Good soup',
+        ),
+      ),
+    )
+    expect(results.filter(Boolean)).toHaveLength(5)
+    expect(await readPreview(demo.token)).toMatchObject({
+      event: {
+        type: 'feedback.created',
+        data: { feedback: { transcript: 'Good soup' } },
+      },
+    })
+    await inSandbox(async () => {
+      await testDb.execute(
+        sql`update partners set created_at=now()-interval '1 hour' where id=(select partner_id from users where id=${demo.account.id})`,
+      )
+    })
+    expect(await readPreview(demo.token)).toBeNull()
+    await pruneSandboxes()
   })
 })

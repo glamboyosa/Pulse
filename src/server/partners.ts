@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm'
 import type { BadgeMode, Partner } from '@/db/schema'
 import type { BrandingPatch } from '@/server/branding'
 import type { SummaryLanguage } from '@/lib/summary-language'
-import { db } from '@/db/index'
+import { db, testingPartner } from '@/db/partner-context'
 import {
   feedback,
   partnerApiKeys,
@@ -148,7 +148,7 @@ export const partnerBySlug = async (slug: string) =>
 export const keyPrefixOf = (key: string) => key.slice(0, KEY_PREFIX.length + 6)
 
 export const issueApiKey = async (partnerId: string, name: string) => {
-  const key = `${KEY_PREFIX}${randomBytes(24).toString('base64url')}`
+  const key = `${testingPartner() ? 'pk_test_' : KEY_PREFIX}${randomBytes(24).toString('base64url')}`
   await db.insert(partnerApiKeys).values({
     partnerId,
     name,
@@ -173,12 +173,14 @@ export const revokeApiKey = async (partnerId: string, prefix: string) =>
       .returning({ id: partnerApiKeys.id })
   ).length
 
-/** The partner a `Bearer pk_live_…` header belongs to, or null. */
+/** The partner a `Bearer API key` header belongs to, or null. */
 export const partnerForAuthorization = async (
   authorization: string | null,
 ): Promise<Partner | null> => {
-  const key = authorization?.match(/^Bearer (pk_live_[A-Za-z0-9_-]+)$/)?.[1]
-  if (!key) return null
+  const key = authorization?.match(
+    /^Bearer (pk_(?:live|test)_[A-Za-z0-9_-]+)$/,
+  )?.[1]
+  if (!key?.startsWith(testingPartner() ? 'pk_test_' : KEY_PREFIX)) return null
   const row = (
     await db
       .select({ partner: partners, keyId: partnerApiKeys.id })
@@ -192,7 +194,12 @@ export const partnerForAuthorization = async (
       )
       .limit(1)
   ).at(0)
-  if (!row) return null
+  if (
+    !row ||
+    (testingPartner() &&
+      row.partner.createdAt.getTime() <= Date.now() - 30 * 86400000)
+  )
+    return null
   // At most one write a minute per key, not one per request.
   await db.execute(sql`
     update partner_api_keys set last_used_at = now()
@@ -373,7 +380,7 @@ export const accountView = (account: AccountRow) => ({
   name: account.businessName,
   email: account.email,
   code: account.uniqueCode,
-  feedback_url: `${appUrl()}/f/${account.uniqueCode}`,
+  feedback_url: `${appUrl()}/${testingPartner() ? 'partners/sample' : 'f'}/${account.uniqueCode}`,
   summary_language: account.summaryLanguage,
   email_alerts: account.emailAlerts,
   branding: {
@@ -520,7 +527,9 @@ export const putAccount = async (
       'A new account needs a name and an email',
     )
   }
-  const slug = slugify(fields.businessName)
+  const slug = testingPartner()
+    ? randomBytes(18).toString('hex')
+    : slugify(fields.businessName)
   const base = slug.length >= 2 ? slug : `${slug}-feedback`
   for (let n = 1; n <= 100; n++) {
     const created = (
@@ -548,7 +557,12 @@ export const putAccount = async (
     const emailTaken = await db
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.email, email))
+      .where(
+        and(
+          eq(users.email, email),
+          testingPartner() ? eq(users.partnerId, partner.id) : undefined,
+        ),
+      )
       .limit(1)
     if (emailTaken.length > 0) {
       throw new PartnerApiError(
@@ -629,7 +643,7 @@ export const spotView = (
   external_id: spot.externalId,
   name: spot.name,
   slug: spot.slug,
-  feedback_url: `${appUrl()}/f/${account.uniqueCode}?spot=${encodeURIComponent(spot.slug)}`,
+  feedback_url: `${appUrl()}/${testingPartner() ? 'partners/sample' : 'f'}/${account.uniqueCode}?spot=${encodeURIComponent(spot.slug)}`,
 })
 
 export const listPartnerSpots = (userId: string) =>

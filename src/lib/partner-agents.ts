@@ -13,7 +13,7 @@ You are a coding agent. Your user builds software that serves restaurants, shops
 
 Pulse gives each business a feedback page. Guests open it from a QR code, record a voice note (or type), and the business reads it transcribed and translated. Through the partner API, the platform creates one Pulse account per business and one spot per table or room, and gets every note by webhook. The full reference is at ${appUrl}/docs/partners.md. Base URL: \`${appUrl}/api/partner/v1\`.
 
-Use ${appUrl}/partner-v1.json for the OpenAPI contract. Start with the local simulator at ${appUrl}/docs/partners#sandbox. Use only the sample key and synthetic data there. Switch to live provisioning only with the user’s approval.
+Use ${appUrl}/partner-v1.json for the OpenAPI contract. Start at ${appUrl}/partners/playground. Signed-in partners can issue test keys at ${appUrl}/partner/test. Use synthetic data, .test email addresses and a separate test webhook receiver. Switch to live provisioning only with the user’s approval.
 
 ## 1. Get the API key
 

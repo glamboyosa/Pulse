@@ -3,7 +3,7 @@ import { isIP } from 'node:net'
 import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm'
 import { after } from 'next/server'
 
-import { db } from '@/db/index'
+import { db } from '@/db/partner-context'
 import { webhookDeliveries, webhookEndpoints } from '@/db/schema'
 import { PartnerApiError } from '@/server/partners'
 import {
