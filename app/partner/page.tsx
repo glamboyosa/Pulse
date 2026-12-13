@@ -102,9 +102,12 @@ export default async function PartnerDashboardPage({
             </span>
           </Link>
           <div className="flex items-center gap-2 sm:gap-4">
+            <Link href="/partner/test" className="font-bold underline">
+              Test mode
+            </Link>
             <Link
               href="/docs/partners.md"
-              className="font-bold underline-offset-4 hover:underline"
+              className="hidden sm:block font-bold underline-offset-4 hover:underline"
             >
               <span className="sm:hidden">Docs</span>
               <span className="hidden sm:inline">API reference</span>

@@ -178,10 +178,10 @@ export default async function PartnersPage() {
                   <a href={PARTNER_MAILTO}>Talk to us</a>
                 </Button>
                 <Link
-                  href="/docs/partners"
+                  href="/partners/playground"
                   className="font-bold underline underline-offset-4"
                 >
-                  Read the API reference
+                  Try the playground
                 </Link>
               </div>
               <p className="mt-4 text-sm font-semibold text-muted-foreground">

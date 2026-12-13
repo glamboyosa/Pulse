@@ -1,3 +1,5 @@
+import { inSandbox } from '@/db/partner-context'
+import { pruneSandboxes } from '@/server/playground'
 import { isCronRequest } from '@/server/cron-auth'
 import { deliverDue } from '@/server/webhooks'
 
@@ -22,5 +24,8 @@ export const GET = async (request: Request) => {
     totals.failed += batch.failed
     if (batch.delivered + batch.retrying + batch.failed < 50) break
   }
+  await pruneSandboxes()
+  if (Date.now() - startedAt < 250_000)
+    await inSandbox(() => deliverDue({ limit: 10 }))
   return Response.json(totals)
 }

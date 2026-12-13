@@ -24,7 +24,7 @@ export const partnerDocsIntro = (appUrl: string): Array<PartnerDocBlock> => [
   },
   {
     kind: 'text',
-    text: `[OpenAPI 3.1](${appUrl}/partner-v1.json) · [Local sandbox](${appUrl}/docs/partners#sandbox)`,
+    text: `[OpenAPI 3.1](${appUrl}/partner-v1.json) · [Playground](${appUrl}/partners/playground)`,
   },
   { kind: 'text', text: `Base URL: \`${appUrl}/api/partner/v1\`` },
 ]
@@ -32,7 +32,25 @@ export const partnerDocsIntro = (appUrl: string): Array<PartnerDocBlock> => [
 export const partnerDocs = (appUrl: string): Array<PartnerDocSection> => [
   {
     id: 'sandbox',
-    title: 'Try it locally',
+    title: 'Test your integration',
+    blocks: [
+      {
+        kind: 'text',
+        text: `[Try the playground](${appUrl}/partners/playground) without an account. Scan the QR code and send a test note. Public sessions expire after 30 minutes.`,
+      },
+      {
+        kind: 'text',
+        text: `Signed in? [Create a test key](${appUrl}/partner/test). Use it on your server with the same v1 base URL and a .test email. Test locations, tables, feedback and signed webhooks are separate from live data. Use a test webhook receiver.`,
+      },
+      {
+        kind: 'text',
+        text: 'Test workspaces last 30 days with 100 test pulses and 300 API requests per day. Reset clears all test data and replaces the key. Use sample or typed feedback. Billing, audio, logos, widgets, account deletion and settings changes require live mode.',
+      },
+    ],
+  },
+  {
+    id: 'local',
+    title: 'Optional local simulator',
     blocks: [
       {
         kind: 'text',
@@ -157,10 +175,10 @@ curl -sS --fail-with-body "$PULSE/me" -H "Authorization: Bearer $PULSE_KEY"`,
       {
         kind: 'list',
         items: [
-          'Send `Authorization: Bearer pk_live_…` with every request.',
+          'Use `Authorization: Bearer pk_test_…` for hosted tests. Use `pk_live_…` only for live data.',
           'Bodies are JSON. Field names are `snake_case`.',
           'Errors look like `{ "error": { "code": "email_in_use", "message": "…" } }`. Status codes: `401` bad key, `404` not yours or not there, `409` conflict, `422` invalid input, `429` rate limited (see `retry-after`).',
-          'Limits: 600 requests a minute per partner, and 60 a minute on `GET /feedback`.',
+          'Test keys allow 300 requests per day per workspace. Live keys allow 600 requests a minute per partner, and 60 a minute on `GET /feedback`.',
           'Your own IDs (`external_id`, the spot ID) are 1–100 letters, digits, `.`, `:`, `_` or `-`.',
         ],
       },
