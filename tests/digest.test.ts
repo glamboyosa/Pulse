@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createBusiness, resetDatabase } from './support/db'
+import { createPartner } from '@/server/partners'
 import { db } from '@/db/index'
 import { feedback, users, weeklyDigests } from '@/db/schema'
 import {
@@ -286,6 +287,49 @@ describe('sendWeeklyDigests', () => {
       failed: 0,
     })
     expect(email.send).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("the product update's What's new block", () => {
+  const ownerWithNotesAt = async (iso: string, address?: string) => {
+    const owner = await createBusiness(address ? { email: address } : {})
+    await db.insert(feedback).values(
+      [0, 1].map((i) => ({
+        userId: owner.id,
+        status: 'ready',
+        transcript: `Lovely, visit ${i}.`,
+        createdAt: new Date(iso),
+      })),
+    )
+    return owner
+  }
+
+  it('goes into digests sent in the week of 14 December, and not the week after', async () => {
+    await ownerWithNotesAt('2026-12-09T12:00:00Z')
+    await sendWeeklyDigests(new Date('2026-12-14T08:00:00Z'))
+    expect(email.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ whatsNew: 'owner' }),
+    )
+
+    await ownerWithNotesAt('2026-12-16T12:00:00Z')
+    await sendWeeklyDigests(new Date('2026-12-21T08:00:00Z'))
+    expect(email.send).toHaveBeenCalledTimes(2)
+    expect(email.send).toHaveBeenLastCalledWith(
+      expect.objectContaining({ whatsNew: null }),
+    )
+  })
+
+  it('includes the partner section for an owner who is also a partner contact', async () => {
+    await ownerWithNotesAt('2026-12-09T12:00:00Z', 'ops@test-platform.example')
+    await createPartner({
+      slug: 'test-platform-130',
+      name: 'Test Platform 130',
+      contactEmail: 'Ops@Test-Platform.example',
+    })
+    await sendWeeklyDigests(new Date('2026-12-14T08:00:00Z'))
+    expect(email.send).toHaveBeenCalledWith(
+      expect.objectContaining({ whatsNew: 'partner' }),
+    )
   })
 })
 

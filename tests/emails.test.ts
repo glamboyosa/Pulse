@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendFeedbackReceivedEmail } from '@/lib/email/feedback-received'
 import { sendPartnerLowPulseEmail } from '@/lib/email/partner-low-pulse'
 import { sendWeeklyDigestEmail } from '@/lib/email/weekly-digest'
+import { sendProductUpdateEmail } from '@/lib/email/product-update'
 import { sendReplyToCustomer } from '@/lib/email/reply-to-customer'
 
 const send = vi.hoisted(() => vi.fn())
@@ -82,6 +83,7 @@ describe('weekly digest email', () => {
       to: 'owner@example.test',
       businessName: 'Test Cafe <130>',
       idempotencyKey: 'weekly-digest/u1/2026-11-02',
+      whatsNew: null,
       content: {
         headline: '<img src=x onerror=alert(1)> week',
         fixes: [
@@ -103,6 +105,102 @@ describe('weekly digest email', () => {
     expect(send.mock.calls[0][1]).toEqual({
       idempotencyKey: 'weekly-digest/u1/2026-11-02',
     })
+  })
+})
+
+describe("the product update's What's new block in the digest", () => {
+  const digestWith = (whatsNew: 'owner' | 'partner' | null) =>
+    sendWeeklyDigestEmail({
+      to: 'owner@example.test',
+      businessName: 'Test Cafe 130',
+      idempotencyKey: 'weekly-digest/u1/2026-12-07',
+      whatsNew,
+      content: { headline: 'A good week', fixes: [], wins: ['The suya'] },
+    })
+
+  it('comes after the insights and before the footer, without the sign-off', async () => {
+    await digestWith('owner')
+    const { html, text } = sent()
+    const block = html.indexOf("What's new on Pulse")
+    expect(block).toBeGreaterThan(html.indexOf('See all insights'))
+    expect(block).toBeLessThan(html.indexOf('Sent to Test Cafe 130'))
+    expect(html).toContain('href="https://pulseapp.click?utm_source=digest"')
+    expect(text).toContain(
+      '- New: Play all plays your voice notes back to back.',
+    )
+    for (const body of [html, text]) {
+      expect(body).not.toContain('For partners')
+      expect(body).not.toContain('Timothy')
+      expect(body).not.toContain('A fresh look for Pulse')
+    }
+  })
+
+  it('adds the partner section for a partner', async () => {
+    await digestWith('partner')
+    const { html, text } = sent()
+    expect(html).toContain('For partners')
+    for (const url of [
+      'https://www.pulseapp.click/partners/playground?utm_source=digest',
+      'https://www.pulseapp.click/partner/test?utm_source=digest',
+      'https://www.pulseapp.click/docs/partners?utm_source=digest#sandbox',
+    ]) {
+      expect(html).toContain(`href="${url}"`)
+    }
+    expect(text).toContain(
+      "IDs. Try it here: https://www.pulseapp.click/partners/playground?utm_source=digest\n  When you're ready to connect your server,",
+    )
+    expect(text).toContain(
+      'test receiver: https://www.pulseapp.click/partner/test?utm_source=digest. Guide: https://www.pulseapp.click/docs/partners?utm_source=digest#sandbox\n',
+    )
+    expect(html).toContain(
+      'utm_source=digest</a><br>When you&#39;re ready to connect your server',
+    )
+    expect(html).not.toContain('test restaurant')
+  })
+
+  it('is left out of other weeks', async () => {
+    await digestWith(null)
+    expect(sent().html).not.toContain("What's new")
+    expect(sent().text).not.toContain("What's new")
+  })
+})
+
+describe('product update email', () => {
+  it('sends the whole update with the sign-off under its key', async () => {
+    await sendProductUpdateEmail({
+      to: 'owner@example.test',
+      audience: 'owner',
+      idempotencyKey: 'product-update/2026-12-14/owner@example.test',
+    })
+    const [payload, options] = send.mock.calls[0] as [
+      Sent & { from: string },
+      { idempotencyKey: string },
+    ]
+    expect(payload.from).toBe('Pulse <support@pulseapp.click>')
+    expect(payload.subject).toBe(
+      'A fresh look for Pulse, and quicker ways to hear your guests',
+    )
+    expect(payload.text).toMatch(
+      /^Here's what changed on Pulse this week\.\n\nA new look\n/,
+    )
+    expect(payload.text).toMatch(
+      /As always, just reply to tell me what you'd like next\.\nTimothy$/,
+    )
+    expect(payload.text).not.toContain('For partners')
+    expect(options).toEqual({
+      idempotencyKey: 'product-update/2026-12-14/owner@example.test',
+    })
+  })
+
+  it('includes the partner section for a partner', async () => {
+    await sendProductUpdateEmail({
+      to: 'partner@example.test',
+      audience: 'partner',
+      idempotencyKey: 'product-update/2026-12-14/partner@example.test',
+    })
+    expect(sent().text).toContain(
+      '- Improved: the partner guide is clearer, with code examples you can copy.',
+    )
   })
 })
 

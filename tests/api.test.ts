@@ -654,7 +654,12 @@ describe('weekly digest cron', () => {
 
     const response = await run('Bearer test-cron-secret')
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ sent: 0, skipped: 0, failed: 0 })
+    expect(await response.json()).toEqual({
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+      productUpdates: { sent: 0, failed: 0 },
+    })
   })
 
   it('refuses to write a digest without enough feedback this week, without spending the limit', async () => {
