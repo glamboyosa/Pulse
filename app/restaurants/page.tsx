@@ -1,7 +1,16 @@
-import { MapPin, Reply, ShieldCheck, Star } from 'lucide-react'
+import {
+  Headphones,
+  MapPin,
+  Mic,
+  QrCode,
+  Reply,
+  ShieldCheck,
+  Star,
+} from 'lucide-react'
 
 import { pageMetadata } from '../layout'
 import { BranchesMock } from '@/components/landing/branches-mock'
+import { Steps } from '@/components/landing/feature-grid'
 import { GuidePage, GuideSection } from '@/components/landing/guide-page'
 import { HeroMock } from '@/components/landing/hero-mock'
 import { CUSTOM_PULSES_MAX, PACKS, formatUsd } from '@/lib/pricing'
@@ -43,11 +52,21 @@ const FAQS = [
 ]
 
 const STEPS = [
-  'Print a table tent or sticker with your logo and question, in one click.',
-  'Guests scan, tap record and say what they think, in their own language.',
-  'Each note arrives transcribed, translated into your language and summarised.',
-  'Unhappy feedback is emailed to you straight away, so you can fix it while they are still in the restaurant.',
-  'Every Monday you get up to three things to fix, with how many people raised each one, in their own words.',
+  {
+    icon: QrCode,
+    title: 'Put a QR code on each table',
+    body: 'Print a table tent or sticker with your logo and question, in one click.',
+  },
+  {
+    icon: Mic,
+    title: 'Guests talk for a minute',
+    body: 'They scan, tap record and say what they think, in their own language. No app, no account, no form.',
+  },
+  {
+    icon: Headphones,
+    title: 'You hear it, then fix it',
+    body: 'Each note arrives transcribed, translated into your language and summarised. Unhappy ones reach your inbox straight away, so you can act before the guest leaves.',
+  },
 ]
 
 const FEATURES = [
@@ -85,13 +104,7 @@ export default function RestaurantsPage() {
       closing="Your guests already know what to fix. Let them say it."
     >
       <GuideSection heading="How it works" tinted>
-        <ol className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {STEPS.map((step) => (
-            <li key={step} className="border-t-2 border-foreground pt-5">
-              <p className="text-lg font-medium">{step}</p>
-            </li>
-          ))}
-        </ol>
+        <Steps steps={STEPS} />
       </GuideSection>
       <GuideSection heading="Why voice works better than a form">
         <p className="max-w-[60ch] text-lg font-medium text-muted-foreground md:text-xl">
