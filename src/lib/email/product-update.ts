@@ -24,6 +24,15 @@ const SECTIONS: Section[] = [
     items: [],
   },
   {
+    title: 'Your logo',
+    items: [
+      {
+        label: 'Improved',
+        text: 'you can upload a large logo in Settings, even a photo straight from your phone. Pulse resizes it in your browser first, so your feedback page stays quick to load for guests.',
+      },
+    ],
+  },
+  {
     title: 'Hear feedback faster',
     items: [
       {

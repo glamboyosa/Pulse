@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 
 import type { BrandingInput } from '@/server/branding'
 import { ACCENTS, LIMITS } from '@/lib/branding-options'
+import { shrinkLogo } from '@/lib/shrink-logo'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -67,8 +68,14 @@ export function BrandingForm({
   const uploadLogo = async (file: File) => {
     setLogoBusy(true)
     setError(null)
+    const logo = await shrinkLogo(file).catch(() => null)
+    if (!logo) {
+      setLogoBusy(false)
+      setError("Couldn't read that image. Try a PNG, JPEG or WebP.")
+      return
+    }
     const form = new FormData()
-    form.append('logo', file)
+    form.append('logo', logo)
     const response = await fetch('/api/settings/logo', {
       method: 'POST',
       body: form,
@@ -145,7 +152,7 @@ export function BrandingForm({
           </div>
         </div>
         <p className="text-sm font-semibold text-muted-foreground">
-          PNG, JPEG or WebP, up to 1 MB.
+          PNG, JPEG or WebP.
         </p>
       </Card>
 
