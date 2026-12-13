@@ -6,6 +6,7 @@ import { feedback, users, weeklyDigests } from '@/db/schema'
 import { generateObject } from '@/lib/ai/text-analysis'
 import { SUMMARY_LANGUAGES } from '@/lib/summary-language'
 import { sendWeeklyDigestEmail } from '@/lib/email/weekly-digest'
+import { PRODUCT_UPDATE_WEEK } from '@/lib/email/product-update'
 
 const digestSchemaFor = (target: string) =>
   z.object({
@@ -123,6 +124,23 @@ ${lines.join('\n')}`,
   )
 }
 
+/** The week a run at `now` emails: the Monday-to-Monday week that just ended. */
+export const digestWeekFor = (now: Date) =>
+  weekStartOf(new Date(now.getTime() - WEEK_MS))
+
+/**
+ * Whether the owner gets the digest of that week, as a condition on a query
+ * that selects from `users u`.
+ */
+export const getsDigest = (weekStart: string) => {
+  const { from, to } = weekWindow(weekStart)
+  return sql`u.email_alerts and (
+      select count(*) from feedback f
+      where f.user_id = u.id and f.status = 'ready'
+        and f.created_at >= ${from.toISOString()} and f.created_at < ${to.toISOString()}
+    ) >= ${MIN_FEEDBACK_FOR_DIGEST}`
+}
+
 /** A claim older than this belongs to a run that died, e.g. at its time limit. */
 const STALE_CLAIM_MS = 15 * 60 * 1000
 /** Owners written in parallel, so a run fits Vercel's time limit. */
@@ -130,8 +148,14 @@ const CONCURRENCY = 5
 
 type Outcome = 'sent' | 'skipped' | 'failed'
 
+/** The product update's block for digests sent in its week; partner contacts get the partner section. */
+const whatsNewFor = (owner: { partner: boolean }, now: Date) => {
+  if (weekStartOf(now) !== PRODUCT_UPDATE_WEEK) return null
+  return owner.partner ? 'partner' : 'owner'
+}
+
 const sendDigestTo = async (
-  owner: { id: string; email: string; name: string },
+  owner: { id: string; email: string; name: string; partner: boolean },
   weekStart: string,
   now: Date,
 ): Promise<Outcome> => {
@@ -172,6 +196,7 @@ const sendDigestTo = async (
       content,
       // Resend drops a repeat within 24 hours, should a retry get this far.
       idempotencyKey: `weekly-digest/${owner.id}/${weekStart}`,
+      whatsNew: whatsNewFor(owner, now),
     })
     emailed = true
     await db
@@ -204,20 +229,17 @@ const sendDigestTo = async (
 export const sendWeeklyDigests = async (
   now = new Date(),
 ): Promise<{ sent: number; skipped: number; failed: number }> => {
-  const weekStart = weekStartOf(new Date(now.getTime() - WEEK_MS))
-  const { from, to } = weekWindow(weekStart)
+  const weekStart = digestWeekFor(now)
   const owners = await db.execute<{
     id: string
     email: string
     name: string
+    partner: boolean
   }>(sql`
-    select u.id, u.email, coalesce(u.business_name, split_part(u.email, '@', 1)) as name
+    select u.id, u.email, coalesce(u.business_name, split_part(u.email, '@', 1)) as name,
+      exists (select 1 from partners p where p.contact_email = u.email) as partner
     from users u
-    where u.email_alerts and (
-      select count(*) from feedback f
-      where f.user_id = u.id and f.status = 'ready'
-        and f.created_at >= ${from.toISOString()} and f.created_at < ${to.toISOString()}
-    ) >= ${MIN_FEEDBACK_FOR_DIGEST}
+    where ${getsDigest(weekStart)}
   `)
 
   const result = { sent: 0, skipped: 0, failed: 0 }
